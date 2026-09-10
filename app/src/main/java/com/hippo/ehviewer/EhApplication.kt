@@ -38,6 +38,7 @@ import coil3.util.DebugLogger
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
+import com.hippo.ehviewer.client.EndpointUpdater
 import com.hippo.ehviewer.client.data.GalleryDetail
 import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
@@ -103,6 +104,11 @@ class EhApplication :
         launchIO {
             launchIO {
                 nonCacheOkHttpClient
+            }
+            launchIO {
+                // Fetch the API-delivered fallback endpoint and health-check
+                // it against the locally saved one
+                EndpointUpdater.checkAndUpdate()
             }
             launchIO {
                 EhTagDatabase.read()

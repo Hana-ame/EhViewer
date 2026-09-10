@@ -47,13 +47,16 @@ object EhCookieStore : CookieJar {
     private const val KEY_UTMP = "__utmp"
     private const val KEY_CONTENT_WARNING = "nw"
     private const val CONTENT_WARNING_NOT_SHOW = "1"
-    private val sTipsCookie: Cookie = Cookie.Builder()
-        .name(KEY_CONTENT_WARNING)
-        .value(CONTENT_WARNING_NOT_SHOW)
-        .domain(EhUrl.DOMAIN_E)
-        .path("/")
-        .expiresAt(Long.MAX_VALUE)
-        .build()
+
+    // Built lazily so it always carries the current proxy endpoint domain
+    private val sTipsCookie: Cookie
+        get() = Cookie.Builder()
+            .name(KEY_CONTENT_WARNING)
+            .value(CONTENT_WARNING_NOT_SHOW)
+            .domain(EhUrl.DOMAIN_E)
+            .path("/")
+            .expiresAt(Long.MAX_VALUE)
+            .build()
 
     fun hasSignedIn(): Boolean {
         val url = EhUrl.HOST_E.toHttpUrl()

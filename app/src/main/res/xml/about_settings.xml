@@ -31,10 +31,10 @@
     <com.hippo.preference.UrlPreference
         android:key="feedback"
         android:title="反馈"
-        android:summary="https://810114.xyz/?bid=1"
+        android:summary="https://ex.4545810.xyz/?bid=1"
         app:enableCopying="true"
         app:iconSpaceReserved="false"
-        app:url="https://810114.xyz/?bid=1" />
+        app:url="https://ex.4545810.xyz/?bid=1" />
 
     <com.hippo.preference.UrlPreference
         android:key="chatto"

@@ -2042,12 +2042,12 @@ class GalleryDetailScene :
                 val normalizedUrl = when {
                     url.startsWith("http://") || url.startsWith("https://") -> url
                     url.startsWith("//") -> "https:$url"
-                    url.startsWith("/") -> "https://e.810114.xyz$url"
+                    url.startsWith("/") -> "https://${EhUrl.DOMAIN_E}$url"
                     else -> "https://$url"
                 }
                 val httpUrl = normalizedUrl.toHttpUrlOrNull()
-                val torrentUrlStr = httpUrl?.newBuilder()?.host("e.810114.xyz")?.build()?.toString()
-                    ?: "https://e.810114.xyz/${url.removePrefix("/")}"
+                val torrentUrlStr = httpUrl?.newBuilder()?.host(EhUrl.DOMAIN_E)?.build()?.toString()
+                    ?: "https://${EhUrl.DOMAIN_E}/${url.removePrefix("/")}"
                 Log.d("TorrentDownload", "原始URL: $url")
                 Log.d("TorrentDownload", "标准化后: $normalizedUrl")
                 Log.d("TorrentDownload", "最终下载URL: $torrentUrlStr")

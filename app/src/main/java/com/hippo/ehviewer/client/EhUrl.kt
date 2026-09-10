@@ -21,36 +21,70 @@ import com.hippo.network.UrlBuilder
 object EhUrl {
     const val SITE_E = 0
     const val SITE_EX = 1
-    const val DOMAIN_E = "e.810114.xyz"
-    const val DOMAIN_EX = "e.810114.xyz"
+
+    // Proxy endpoint, configurable on the sign-in (tourist mode) screen.
+    val DOMAIN_E: String
+        get() = Settings.proxyEndpoint
+    val DOMAIN_EX: String
+        get() = Settings.proxyEndpoint
+
     const val DOMAIN_LOFI = "lofi.e-hentai.org"
-    const val HOST_E = "https://$DOMAIN_E/"
-    const val HOST_EX = "https://$DOMAIN_EX/"
-    private const val API_E = "https://e.810114.xyz/api.php"
-    private const val API_EX = "https://e.810114.xyz/api.php"
-    private const val URL_FAVORITES_E = HOST_E + "favorites.php"
-    private const val URL_FAVORITES_EX = HOST_EX + "favorites.php"
-    private const val URL_IMAGE_SEARCH_E = "https://e.810114.xyz/upload/image_lookup.php"
-    private const val URL_IMAGE_SEARCH_EX = "https://e.810114.xyz/upload/image_lookup.php"
-    private const val URL_MY_TAGS_E = HOST_E + "mytags"
-    private const val URL_MY_TAGS_EX = HOST_EX + "mytags"
-    private const val URL_POPULAR_E = HOST_E + "popular"
-    private const val URL_POPULAR_EX = HOST_EX + "popular"
-    private const val URL_WATCHED_E = HOST_E + "watched"
-    private const val URL_WATCHED_EX = HOST_EX + "watched"
-    const val URL_UCONFIG_E = HOST_E + "uconfig.php"
-    const val URL_UCONFIG_EX = HOST_EX + "uconfig.php"
+
+    val HOST_E: String
+        get() = "https://$DOMAIN_E/"
+    val HOST_EX: String
+        get() = "https://$DOMAIN_EX/"
+
+    private val API_E: String
+        get() = "https://$DOMAIN_E/api.php"
+    private val API_EX: String
+        get() = "https://$DOMAIN_EX/api.php"
+
+    private val URL_FAVORITES_E: String
+        get() = HOST_E + "favorites.php"
+    private val URL_FAVORITES_EX: String
+        get() = HOST_EX + "favorites.php"
+    private val URL_IMAGE_SEARCH_E: String
+        get() = "https://$DOMAIN_E/upload/image_lookup.php"
+    private val URL_IMAGE_SEARCH_EX: String
+        get() = "https://$DOMAIN_EX/upload/image_lookup.php"
+    private val URL_MY_TAGS_E: String
+        get() = HOST_E + "mytags"
+    private val URL_MY_TAGS_EX: String
+        get() = HOST_EX + "mytags"
+    private val URL_POPULAR_E: String
+        get() = HOST_E + "popular"
+    private val URL_POPULAR_EX: String
+        get() = HOST_EX + "popular"
+    private val URL_WATCHED_E: String
+        get() = HOST_E + "watched"
+    private val URL_WATCHED_EX: String
+        get() = HOST_EX + "watched"
+    val URL_UCONFIG_E: String
+        get() = HOST_E + "uconfig.php"
+    val URL_UCONFIG_EX: String
+        get() = HOST_EX + "uconfig.php"
+
     const val URL_FORUMS = "https://forums.e-hentai.org/"
     const val URL_SIGN_IN = URL_FORUMS + "index.php?act=Login"
     const val URL_REGISTER = URL_FORUMS + "index.php?act=Reg&CODE=00"
     const val API_SIGN_IN = "$URL_SIGN_IN&CODE=01"
-    const val URL_FUNDS = HOST_E + "exchange.php?t=gp"
-    const val URL_HOME = HOST_E + "home.php"
-    const val URL_NEWS = HOST_E + "news.php"
-    const val REFERER_E = "https://$DOMAIN_E"
-    private const val REFERER_EX = "https://$DOMAIN_EX"
-    private const val ORIGIN_E = REFERER_E
-    private const val ORIGIN_EX = REFERER_EX
+
+    val URL_FUNDS: String
+        get() = HOST_E + "exchange.php?t=gp"
+    val URL_HOME: String
+        get() = HOST_E + "home.php"
+    val URL_NEWS: String
+        get() = HOST_E + "news.php"
+
+    val REFERER_E: String
+        get() = "https://$DOMAIN_E"
+    private val REFERER_EX: String
+        get() = "https://$DOMAIN_EX"
+    private val ORIGIN_E: String
+        get() = REFERER_E
+    private val ORIGIN_EX: String
+        get() = REFERER_EX
 
     val host: String
         get() = when (Settings.gallerySite) {

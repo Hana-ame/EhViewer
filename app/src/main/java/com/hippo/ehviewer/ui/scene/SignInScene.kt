@@ -26,6 +26,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.TextView.OnEditorActionListener
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
 import com.hippo.ehviewer.R
@@ -48,6 +49,8 @@ class SignInScene :
     OnEditorActionListener,
     View.OnClickListener {
     private var mProgress: View? = null
+    private var mProxyEndpointLayout: TextInputLayout? = null
+    private var mProxyEndpoint: EditText? = null
     private var mUsernameLayout: TextInputLayout? = null
     private var mPasswordLayout: TextInputLayout? = null
     private var mUsername: EditText? = null
@@ -69,6 +72,8 @@ class SignInScene :
         val view = inflater.inflate(R.layout.scene_login, container, false)
         val loginForm = ViewUtils.`$$`(view, R.id.login_form)
         mProgress = ViewUtils.`$$`(view, R.id.progress)
+        mProxyEndpointLayout = ViewUtils.`$$`(view, R.id.proxy_endpoint_layout) as TextInputLayout
+        mProxyEndpoint = ViewUtils.`$$`(view, R.id.proxy_endpoint) as EditText
         mUsernameLayout = ViewUtils.`$$`(loginForm, R.id.username_layout) as TextInputLayout
         mUsername = mUsernameLayout!!.editText!!
         mPasswordLayout = ViewUtils.`$$`(loginForm, R.id.password_layout) as TextInputLayout
@@ -93,12 +98,31 @@ class SignInScene :
         mSignInViaWebView!!.setOnClickListener(this)
         mSignInViaCookies!!.setOnClickListener(this)
         mSkipSigningIn!!.setOnClickListener(this)
+        // Proxy endpoint: prefill with the locally saved primary endpoint and
+        // persist on change so all requests pick it up immediately
+        mProxyEndpoint!!.setText(Settings.proxyEndpointPrimary)
+        Settings.proxyEndpointRemote?.let { remote ->
+            if (remote != Settings.proxyEndpointPrimary) {
+                mProxyEndpointLayout?.helperText = getString(R.string.proxy_endpoint_remote_tip, remote)
+            }
+        }
+        mProxyEndpoint!!.doAfterTextChanged { text ->
+            val typed = text?.toString()?.trim().orEmpty()
+            if (typed.isEmpty()) {
+                mProxyEndpointLayout?.error = getString(R.string.proxy_endpoint_empty_tip)
+                return@doAfterTextChanged
+            }
+            mProxyEndpointLayout?.error = null
+            Settings.putProxyEndpoint(typed)
+        }
         return view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         mProgress = null
+        mProxyEndpointLayout = null
+        mProxyEndpoint = null
         mUsernameLayout = null
         mPasswordLayout = null
         mUsername = null

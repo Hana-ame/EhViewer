@@ -19,7 +19,9 @@
     <!-- Login Scene -->
     <string name="app_waring">このアプリの内容はインターネットから取得したものです。その内容の一部は心身に悪影響を与える可能性があります。\n使用を続行することで規約に同意したとみなされます。</string>
     <string name="modified_notice">このバージョンはNanakaがミラーサイト用に変更しました。ログインが必要な場合はオリジナル版をダウンロードしてください。</string>
-    <string name="anonymous_link">匿名版：https://810114.xyz</string>
+    <string name="proxy_endpoint">プロキシエンドポイント</string>
+    <string name="proxy_endpoint_empty_tip">空の場合、API の代替エンドポイント、次に ex.4545810.xyz を使用します</string>
+    <string name="proxy_endpoint_remote_tip">API から取得した代替エンドポイント：%1$s</string>
     <string name="username">ユーザー名</string>
     <string name="password">パスワード</string>
     <string name="sign_in">ログイン</string>
