@@ -73,9 +73,12 @@ android {
     }
 
     defaultConfig {
+        // Keep the fork's applicationId: changing it would install as a separate
+        // app and users could not upgrade in place over the existing build.
+        // Version follows upstream (1.8.14 / 180015).
         applicationId = "xyz.moonchan.ehviewer"
-        versionCode = 180014
-        versionName = "1.8.13"
+        versionCode = 180015
+        versionName = "1.8.14"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
         ndk {
