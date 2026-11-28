@@ -49,13 +49,20 @@ object EchNative {
      * first use, so requests still work if this has not finished (or failed).
      */
     fun initAsync() {
-        if (loaded) {
-            nativeInit()
+        if (!loaded) return
+        // libech spawns the Go runtime on first ECHInit; if that fails it throws
+        // Error, not Exception, and an uncaught one on an IO coroutine would
+        // crash the process. Warm-up is an optimisation only, so swallow it.
+        runCatching { nativeInit() }.onFailure {
+            Log.w(TAG, "libech init failed; ECH stays disabled", it)
         }
     }
 
     fun doRequest(reqJson: String, reqBody: ByteArray?): Pair<String, ByteArray?> {
-        val raw = nativeDoRequest(reqJson, reqBody)
+        val raw = runCatching { nativeDoRequest(reqJson, reqBody) }.getOrElse {
+            Log.w(TAG, "libech call failed", it)
+            return """{"status":0,"error":"libech native call failed: ${it.message}"}""" to null
+        }
         val meta = (raw?.getOrNull(0) as? String)
             ?: """{"status":0,"error":"empty native response"}"""
         val body = raw?.getOrNull(1) as? ByteArray
@@ -69,22 +76,24 @@ object EchNative {
      */
     fun setDohUrl(url: String) {
         if (loaded && url.isNotBlank()) {
-            nativeSetDohUrl(url)
+            runCatching { nativeSetDohUrl(url) }.getOrNull()
         }
     }
 
     /** Selects the upstream address family: "v4", "v6" or "dual". */
     fun setIpMode(mode: String) {
         if (loaded && mode.isNotBlank()) {
-            nativeSetIpMode(mode)
+            runCatching { nativeSetIpMode(mode) }.getOrNull()
         }
     }
 
     /** 1 = ready, 0 = still initialising, -1 = unavailable or failed. */
-    fun initReady(): Int = if (loaded) nativeInitReady() else -1
+    fun initReady(): Int =
+        if (loaded) runCatching { nativeInitReady() }.getOrDefault(-1) else -1
 
     /** Last initialisation error reported by libech, or null. */
-    fun lastInitError(): String? = if (loaded) nativeInitLastError() else null
+    fun lastInitError(): String? =
+        if (loaded) runCatching { nativeInitLastError() }.getOrNull() else null
 
     // The full libech surface is exposed even where this app does not use a
     // method itself: these functions are the JNI contract other consumers of

@@ -57,6 +57,10 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        // Guards the whole native path, not just IOException. A c-shared library
+        // that fails to initialise surfaces as Error (UnsatisfiedLinkError,
+        // ExceptionInInitializerError), not IOException; letting that escape an
+        // OkHttp interceptor kills the calling thread and takes the app down.
         if (!EchNative.isAvailable || !isInScope(originalRequest.url.host)) {
             return chain.proceed(originalRequest)
         }
@@ -64,7 +68,8 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
         var hopsDone = 0
         return try {
             executeWithRedirects(originalRequest, timeoutMs) { hopsDone++ }
-        } catch (e: IOException) {
+        } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
             // Never let a native-transport failure take the whole app offline:
             // fall through to the regular OkHttp stack, which keeps plain
             // connectivity for hosts that turn out to be reachable directly.
@@ -73,10 +78,10 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
             // completed could re-submit a non-idempotent body (the app POSTs
             // gdata/api requests), so those failures are propagated as-is.
             if (hopsDone == 0) {
-                Log.w(TAG, "libech transport failed for ${originalRequest.url.host}, falling back", e)
+                Log.w(TAG, "libech transport failed for ${originalRequest.url.host}, falling back", t)
                 chain.proceed(originalRequest)
             } else {
-                throw e
+                throw t
             }
         }
     }
