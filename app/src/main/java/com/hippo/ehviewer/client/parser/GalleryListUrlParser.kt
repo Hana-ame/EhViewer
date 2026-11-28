@@ -34,7 +34,15 @@ object GalleryListUrlParser {
     // Computed lazily so a runtime-changed proxy endpoint is picked up
     // (EhUrl.DOMAIN_E / DOMAIN_EX are getters over Settings.proxyEndpoint).
     private val VALID_HOSTS: Array<String>
-        get() = arrayOf(EhUrl.DOMAIN_EX, EhUrl.DOMAIN_E, EhUrl.DOMAIN_LOFI)
+        get() = arrayOf(
+            EhUrl.DOMAIN_EX,
+            EhUrl.DOMAIN_E,
+            EhUrl.DOMAIN_LOFI,
+            // Ranking URLs are built against the origin directly (the endpoint
+            // 302s /toplist.php), so the parser must accept it too: otherwise
+            // the generated URL is rejected here and the list never loads.
+            EhUrl.RANKING_ORIGIN,
+        )
     private const val PATH_NORMAL = "/"
     private const val PATH_UPLOADER = "/uploader/"
     private const val PATH_TAG = "/tag/"

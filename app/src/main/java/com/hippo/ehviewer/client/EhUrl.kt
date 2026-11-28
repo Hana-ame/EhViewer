@@ -30,10 +30,30 @@ object EhUrl {
 
     const val DOMAIN_LOFI = "lofi.e-hentai.org"
 
+    /**
+     * Origin used for the ranking list (`/toplist.php`) only.
+     *
+     * The anonymous-access endpoints stay the default for everything else, but
+     * measured 2026-11-29 they answer `/toplist.php` with
+     * `302 -> https://810114.xyz` for every `tl=` variant, so the ranking page
+     * never loads through them.
+     * `e-hentai.org` returns the real page there (200, text/html, via ECH),
+     * so ranking falls back to the origin directly.
+     *
+     * EchInterceptor/libech routes this host over blind ECH: it resolves into
+     * Cloudflare ranges, so ECH succeeds even though e-hentai.org publishes no
+     * `ech=` SvcParam.
+     */
+    const val RANKING_ORIGIN = "e-hentai.org"
+
     val HOST_E: String
         get() = "https://$DOMAIN_E/"
     val HOST_EX: String
         get() = "https://$DOMAIN_EX/"
+
+    /** Host prefix for the ranking list; see [RANKING_ORIGIN]. */
+    val hostRanking: String
+        get() = "https://$RANKING_ORIGIN/"
 
     private val API_E: String
         get() = "https://$DOMAIN_E/api.php"

@@ -338,7 +338,10 @@ data class ListUrlBuilder(
             ub.build()
         }
         MODE_TOPLIST -> {
-            val sb = StringBuilder(EhUrl.HOST_E)
+            // Ranking goes straight to the origin: the免登录 endpoint 302s
+            // /toplist.php to an unrelated forum, so it cannot serve this page.
+            // See EhUrl.RANKING_ORIGIN.
+            val sb = StringBuilder(EhUrl.hostRanking)
             sb.append("toplist.php?tl=")
             mKeyword.orEmpty().let {
                 sb.append(encodeUTF8(it))
