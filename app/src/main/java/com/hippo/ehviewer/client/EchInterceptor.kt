@@ -245,10 +245,9 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
         else -> Protocol.HTTP_2
     }
 
-    private fun isFramingHeader(name: String): Boolean =
-        name.equals("Transfer-Encoding", ignoreCase = true) ||
-            name.equals("Connection", ignoreCase = true) ||
-            name.equals("Content-Length", ignoreCase = true)
+    private fun isFramingHeader(name: String): Boolean = name.equals("Transfer-Encoding", ignoreCase = true) ||
+        name.equals("Connection", ignoreCase = true) ||
+        name.equals("Content-Length", ignoreCase = true)
 
     private fun isRedirectCode(code: Int): Boolean = code == HTTP_MOVED_PERMANENTLY ||
         code == HTTP_FOUND ||
