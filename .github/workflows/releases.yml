@@ -6,8 +6,11 @@ on:
       - "*"
 
 env:
-  # Pinned or 'latest' release tag from https://github.com/Hana-ame/ech-proxy/releases
-  ECH_PROXY_RELEASE: latest
+  # Pinned release tag from https://github.com/Hana-ame/ech-proxy/releases.
+  # Pinned rather than 'latest' on purpose: v3.8.0/v3.8.1 shipped 4 KB-aligned
+  # .so files that install but crash at launch on targetSdk >= 35, and a floating
+  # 'latest' would have silently produced a crashing APK without any repo change.
+  ECH_PROXY_RELEASE: v3.8.2
 
 jobs:
   linux:
