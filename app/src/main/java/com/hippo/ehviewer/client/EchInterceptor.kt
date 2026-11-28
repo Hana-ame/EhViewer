@@ -270,8 +270,18 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
          * Hosts whose traffic used to flow through `proxy.moonchan.xyz`.
          *
          * This table only decides *whether* a request is handed to libech; it
-         * says nothing about which TLS channel to use, which is resolved natively
-         * from DNS (Cloudflare ranges -> blind ECH, otherwise adaptive).
+         * says nothing about which TLS channel to use, which is resolved natively:
+         *
+         *  - Cloudflare ranges use blind ECH (e-hentai.org, exhentai.org, and the
+         *    EhTagTranslation hosts under ehgt.org).
+         *  - Everything else uses the adaptive fragment/SNI channel. GitHub lives
+         *    here: it is not on Cloudflare, so ECH cannot handshake with it.
+         *
+         * GitHub additionally has a dedicated fallback inside libech: when the
+         * normal channel fails (raw.githubusercontent.com is routinely reset at
+         * the TCP layer), libech retries through prefix mirrors before giving up.
+         * That is transparent to this interceptor, which is why the GitHub entries
+         * below need no special handling here.
          */
         private val ECH_DOMAINS = listOf(
             "ehgt.org",
