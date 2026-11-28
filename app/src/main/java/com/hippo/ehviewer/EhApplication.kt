@@ -35,6 +35,7 @@ import coil3.network.okhttp.asNetworkClient
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.util.DebugLogger
+import com.hippo.ehviewer.client.EchInterceptor
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
@@ -44,6 +45,7 @@ import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.jni.EchNative
 import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.ehviewer.ui.keepNoMediaFileStatus
 import com.hippo.ehviewer.widget.SearchDatabase
@@ -102,6 +104,9 @@ class EhApplication :
         AppCompatDelegate.setDefaultNightMode(Settings.theme)
 
         launchIO {
+            launchIO {
+                EchNative.initAsync()
+            }
             launchIO {
                 nonCacheOkHttpClient
             }
@@ -259,13 +264,16 @@ class EhApplication :
                 proxySelector(ehProxySelector)
                 sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
                 addInterceptor(CloudflareInterceptor(application))
+                addInterceptor(EchInterceptor(followRedirects = true))
             }.build()
         }
 
         val noRedirectOkHttpClient by lazy {
-            nonCacheOkHttpClient.newBuilder()
-                .followRedirects(false)
-                .build()
+            nonCacheOkHttpClient.newBuilder().apply {
+                followRedirects(false)
+                interceptors().removeAll { it is EchInterceptor }
+                addInterceptor(EchInterceptor(followRedirects = false))
+            }.build()
         }
 
         val coilOkHttpClient by lazy {

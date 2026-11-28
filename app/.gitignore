@@ -6,3 +6,5 @@ manifest-merger-release-report.txt
 # Intellij
 *.iml
 /.cxx
+
+/src/main/jniLibs/*/libech.so

@@ -5,6 +5,10 @@ on:
     tags:
       - "*"
 
+env:
+  # Pinned or 'latest' release tag from https://github.com/Hana-ame/ech-proxy/releases
+  ECH_PROXY_RELEASE: latest
+
 jobs:
   linux:
     name: Build
@@ -21,6 +25,20 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Download ech-proxy libech.so from Release
+        run: |
+          if [ "${ECH_PROXY_RELEASE}" = "latest" ]; then
+            BASE_URL="https://github.com/Hana-ame/ech-proxy/releases/latest/download"
+          else
+            BASE_URL="https://github.com/Hana-ame/ech-proxy/releases/download/${ECH_PROXY_RELEASE}"
+          fi
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p "app/src/main/jniLibs/${abi}"
+            curl -fsSL -o "app/src/main/jniLibs/${abi}/libech.so" \
+              "${BASE_URL}/libech-android-${abi}.so"
+            ls -lh "app/src/main/jniLibs/${abi}/libech.so"
+          done
 
       - name: Decode Keystore
         env:
