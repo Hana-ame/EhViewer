@@ -73,11 +73,7 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
             // completed could re-submit a non-idempotent body (the app POSTs
             // gdata/api requests), so those failures are propagated as-is.
             if (hopsDone == 0) {
-                Log.w(
-                    TAG,
-                    "libech transport failed for ${originalRequest.url.host}, falling back",
-                    e,
-                )
+                Log.w(TAG, "libech transport failed for ${originalRequest.url.host}, falling back", e)
                 chain.proceed(originalRequest)
             } else {
                 throw e
@@ -203,12 +199,7 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
                 // a carried-over "Transfer-Encoding: chunked" or a stale
                 // Content-Length makes OkHttp's body length disagree with the
                 // bytes we actually attach.
-                if (key.equals("Transfer-Encoding", ignoreCase = true) ||
-                    key.equals("Connection", ignoreCase = true) ||
-                    key.equals("Content-Length", ignoreCase = true)
-                ) {
-                    continue
-                }
+                if (isFramingHeader(key)) continue
                 val arr = respHeaders.optJSONArray(key) ?: continue
                 for (i in 0 until arr.length()) {
                     headersBuilder.addUnsafeNonAscii(key, arr.optString(i))
@@ -254,12 +245,16 @@ class EchInterceptor(private val followRedirects: Boolean = true) : Interceptor 
         else -> Protocol.HTTP_2
     }
 
-    private fun isRedirectCode(code: Int): Boolean =
-        code == HTTP_MOVED_PERMANENTLY ||
-            code == HTTP_FOUND ||
-            code == HTTP_SEE_OTHER ||
-            code == HTTP_TEMPORARY_REDIRECT ||
-            code == HTTP_PERMANENT_REDIRECT
+    private fun isFramingHeader(name: String): Boolean =
+        name.equals("Transfer-Encoding", ignoreCase = true) ||
+            name.equals("Connection", ignoreCase = true) ||
+            name.equals("Content-Length", ignoreCase = true)
+
+    private fun isRedirectCode(code: Int): Boolean = code == HTTP_MOVED_PERMANENTLY ||
+        code == HTTP_FOUND ||
+        code == HTTP_SEE_OTHER ||
+        code == HTTP_TEMPORARY_REDIRECT ||
+        code == HTTP_PERMANENT_REDIRECT
 
     companion object {
         private const val TAG = "EchInterceptor"
