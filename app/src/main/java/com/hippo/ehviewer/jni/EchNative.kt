@@ -88,12 +88,10 @@ object EchNative {
     }
 
     /** 1 = ready, 0 = still initialising, -1 = unavailable or failed. */
-    fun initReady(): Int =
-        if (loaded) runCatching { nativeInitReady() }.getOrDefault(-1) else -1
+    fun initReady(): Int = if (loaded) runCatching { nativeInitReady() }.getOrDefault(-1) else -1
 
     /** Last initialisation error reported by libech, or null. */
-    fun lastInitError(): String? =
-        if (loaded) runCatching { nativeInitLastError() }.getOrNull() else null
+    fun lastInitError(): String? = if (loaded) runCatching { nativeInitLastError() }.getOrNull() else null
 
     // The full libech surface is exposed even where this app does not use a
     // method itself: these functions are the JNI contract other consumers of
