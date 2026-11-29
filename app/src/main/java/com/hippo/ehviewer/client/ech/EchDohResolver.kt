@@ -67,6 +67,22 @@ class EchDohResolver(
         // endpoint being up, and would hand it a complete browsing profile.
         if (!requiresDoh(hostname)) return Dns.SYSTEM.lookup(hostname)
 
+        // The e-hentai family connects to the ECH entry point, not to itself.
+        //
+        // ech-proxy, a working implementation, dials cloudflare-ech.com's own
+        // addresses: cloudflare is anycast, so the outer ClientHello with that SNI
+        // reaches a healthy edge and the real name travels inside the ECH-encrypted
+        // inner hello. e-hentai.org's own addresses are reset before the handshake
+        // starts on the networks this targets, so returning them makes the
+        // connection die no matter what the TLS layer does. The socket factory
+        // still sets the real hostname as the inner SNI and Conscrypt still
+        // verifies the certificate against it, so this only changes where the
+        // connection lands, not what it is authenticated against.
+        val echEntry = runCatching {
+            Dns.SYSTEM.lookup(ECH_CONFIG_HOST)
+        }.getOrNull().orEmpty()
+        if (echEntry.isNotEmpty()) return echEntry
+
         cache[hostname]?.let { if (it.expiresAt > System.currentTimeMillis()) return it.value }
 
         // IPv4 only, unless the host publishes no A record at all.
