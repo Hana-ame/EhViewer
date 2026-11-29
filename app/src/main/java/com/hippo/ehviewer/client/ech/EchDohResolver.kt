@@ -46,7 +46,7 @@ import org.json.JSONObject
 class EchDohResolver(
     private val bootstrap: OkHttpClient,
     private val primaryUrl: HttpUrl = DEFAULT_PRIMARY.toHttpUrl(),
-    private val fallbackUrl: HttpUrl = DEFAULT_FALLBACK.toHttpUrl(),
+    private val fallbacks: List<HttpUrl> = DEFAULT_FALLBACKS.map { it.toHttpUrl() },
 ) : Dns {
 
     private class Entry(val value: List<InetAddress>, val expiresAt: Long)
@@ -63,13 +63,17 @@ class EchDohResolver(
     override fun lookup(hostname: String): List<InetAddress> {
         cache[hostname]?.let { if (it.expiresAt > System.currentTimeMillis()) return it.value }
 
-        // IPv4 first. These hosts publish AAAA records too, but IPv6 is
-        // frequently unusable on the networks this app targets, and OkHttp would
-        // spend a connect timeout on each v6 address before falling back. Ordering
-        // v4 first keeps the happy path fast without removing v6 as a fallback.
+        // IPv4 only, unless the host publishes no A record at all.
+        //
+        // These hosts publish both, but their AAAA answers are unreachable on the
+        // networks this app targets. Appending v6 after v4 would make OkHttp burn
+        // a connect timeout on every v6 address once the v4 attempts fail, and
+        // that failure is the normal case here: of ehgt.org's three A records only
+        // 62.112.8.152 completes a handshake, the other two are reset. Keeping v6
+        // as a last resort preserves genuinely v6-only hosts without slowing the
+        // common path.
         val v4 = queryAddresses(hostname, "A")
-        val v6 = queryAddresses(hostname, "AAAA")
-        val resolved = v4 + v6
+        val resolved = if (v4.isNotEmpty()) v4 else queryAddresses(hostname, "AAAA")
         if (resolved.isEmpty()) {
             // DoH is down or blocked: the system resolver is worse than nothing
             // for blocked hosts, but it keeps unrelated traffic working.
@@ -127,7 +131,7 @@ class EchDohResolver(
     }
 
     private fun dohQuery(name: String, type: String): JSONObject? {
-        for (endpoint in listOf(primaryUrl, fallbackUrl)) {
+        for (endpoint in listOf(primaryUrl) + fallbacks) {
             val url = endpoint.newBuilder()
                 .addQueryParameter("name", name)
                 .addQueryParameter("type", type)
@@ -166,7 +170,21 @@ class EchDohResolver(
 
     companion object {
         const val DEFAULT_PRIMARY = "https://4545810.xyz/doh"
-        const val DEFAULT_FALLBACK = "https://1.1.1.1/dns-query"
+        /**
+         * Fallback resolvers, all verified reachable from these networks.
+         *
+         * 1.1.1.1 was the original fallback but is unreachable here, so a primary
+         * failure would have left the app with no resolver at all. Measured on
+         * 2026-11-29: doh.pub, dns.alidns.com and 223.5.5.5 all answer 200, and
+         * all three return exactly the same A set for ehgt.org as the primary
+         * (62.112.8.152 / 185.132.132.79 / 185.132.132.76), so they are not
+         * serving poisoned answers for the host this exists to reach.
+         */
+        val DEFAULT_FALLBACKS = listOf(
+            "https://doh.pub/dns-query",
+            "https://dns.alidns.com/resolve",
+            "https://223.5.5.5/resolve",
+        )
 
         /**
          * Host whose HTTPS RR carries the generic Cloudflare ECHConfigList.
