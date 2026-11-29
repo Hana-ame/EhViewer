@@ -205,9 +205,12 @@ class EchDohResolver(
         // For ehgt.org all four agree on the same three addresses, so the fast
         // resolvers stay in play there.
         val endpoints = when {
-            // doh.pub answers A/AAAA but rejects type=HTTPS outright with
-            // {"code":"UrlParameterError"}, so it could only waste a round trip.
-            type == "HTTPS" -> listOf(primaryUrl) + fallbacks.filterNot { it.host == "doh.pub" }
+            // Only the primary is tried here: it answers type=HTTPS with the
+            // cloudflare-ech.com ech= SvcParam, and every other resolver that was
+            // reachable either rejects the HTTPS type or returns forged records
+            // for the e-hentai family. With no fallbacks left, this is a single
+            // round trip.
+            type == "HTTPS" -> listOf(primaryUrl)
             name.endsWith("e-hentai.org") || name.endsWith("exhentai.org") ->
                 (listOf(primaryUrl) + fallbacks).filterNot { it.host in POISONING_RESOLVERS }
             else -> listOf(primaryUrl) + fallbacks
