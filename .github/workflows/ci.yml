@@ -76,6 +76,11 @@ jobs:
           failures = []
           checked = 0
 
+          # Android 15's 16 KB page requirement applies to 64-bit ABIs only;
+          # 32-bit Android uses 4 KB pages. Requiring 0x4000 from armeabi-v7a
+          # would reject the upstream CMake output, which is correctly 0x1000.
+          REQUIRED_ALIGN = {"arm64-v8a": 16384, "x86_64": 16384, "armeabi-v7a": 4096}
+
 
           def load_alignments(blob):
               """Return (elf_class, [PT_LOAD align values]) or raise ValueError."""
@@ -145,6 +150,11 @@ jobs:
                               f"{apk}!{name}: data offset 0x{data_off:x} not 16 KB aligned"
                           )
                           continue
+                      abi = name.split("/")[1] if name.count("/") >= 2 else ""
+                      required = REQUIRED_ALIGN.get(abi)
+                      if required is None:
+                          failures.append(f"{apk}!{name}: unknown ABI {abi!r}")
+                          continue
                       try:
                           elf_class, aligns = load_alignments(blob[data_off:])
                       except ValueError as e:
@@ -153,15 +163,21 @@ jobs:
                       if not aligns:
                           failures.append(f"{apk}!{name}: no PT_LOAD segments")
                           continue
-                      bad = [a for a in aligns if a < 16384]
+                      # The ZIP payload offset must be aligned to the same boundary
+                      # in every case; only the in-library PT_LOAD requirement is
+                      # architecture-dependent.
+                      bad = [a for a in aligns if a < required]
                       if bad:
                           failures.append(
-                              f"{apk}!{name}: PT_LOAD align {['0x%x' % a for a in bad]} < 16384"
+                              f"{apk}!{name}: PT_LOAD align {['0x%x' % a for a in bad]} < {required}"
                           )
                           continue
                       checked += 1
                       kind = "ELF64" if elf_class == 2 else "ELF32"
-                      print(f"  ok {apk.split('/')[-1]}!{name} ({kind}, 16 KB, {len(aligns)} PT_LOAD)")
+                      print(
+                          f"  ok {apk.split('/')[-1]}!{name} "
+                          f"({kind}, {abi}, align>={required}, {len(aligns)} PT_LOAD)"
+                      )
 
           print(f"checked {checked} native libraries")
           if failures:
