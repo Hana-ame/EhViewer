@@ -141,8 +141,8 @@ android {
 }
 
 dependencies {
-    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     // https://developer.android.com/jetpack/androidx/releases/activity
     implementation(libs.androidx.activity)
