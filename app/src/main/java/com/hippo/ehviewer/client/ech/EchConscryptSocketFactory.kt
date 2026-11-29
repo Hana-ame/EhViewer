@@ -181,13 +181,24 @@ class EchConscryptSocketFactory(
      *
      * ehgt.org carries every thumbnail and is reset on a plain ClientHello. The
      * GitHub raw host is the tag-translation source and is similarly unstable.
-     * The e-hentai family is deliberately absent: it is Cloudflare-hosted and is
-     * served over ECH, which hides the name far better than a decoy does.
+     *
+     * s.exhentai.org belongs here too, even though `thumbUrl` normally rewrites it
+     * to ehgt.org and so keeps it off the wire. Measured: it resolves to
+     * 178.175.128.254 / .132.22 / .129.254 -- not Cloudflare -- and a plain
+     * ClientHello is reset on all three, so it fails exactly like ehgt.org does.
+     * Under a decoy the server still returns CN=*.exhentai.org with
+     * DNS:*.exhentai.org (which covers s.exhentai.org) and TLS 1.3 completes, so
+     * any path reaching this host without going through thumbUrl gets the same
+     * disguise the thumbnails rely on.
+     *
+     * e-hentai.org and exhentai.org stay absent: they are Cloudflare-hosted and
+     * are served over ECH, which hides the name far better than a decoy does.
      */
     private fun needsCamouflage(host: String): Boolean {
         val h = host.lowercase()
         return h == "ehgt.org" ||
             h.endsWith(".ehgt.org") ||
+            h == "s.exhentai.org" ||
             h == "githubusercontent.com" ||
             h.endsWith(".githubusercontent.com")
     }
