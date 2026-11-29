@@ -31,17 +31,17 @@ import org.conscrypt.Conscrypt
  * SSLSocketFactory providing the two transports this app needs, and nothing
  * else. HTTP, redirects, cookies and connection reuse stay with OkHttp.
  *
- * Two disguises, chosen from the peer address:
+ * Two disguises, chosen by hostname:
  *
- * Cloudflare peers get blind ECH: the ECHConfigList fetched over DoH from
+ * The e-hentai family always gets ECH: the ECHConfigList fetched over DoH from
  * `cloudflare-ech.com` is handed to Conscrypt before the handshake, so the real
- * SNI travels inside the encrypted inner ClientHello. Cloudflare terminates ECH
- * for every zone it fronts, so this works even for zones that publish no `ech=`
- * of their own -- e-hentai.org returns 200 over ECH while direct, fragment and
- * SNI are all reset there.
+ * SNI travels inside the encrypted inner ClientHello while the visible name is
+ * `cloudflare-ech.com`, which is not blocked. The decision is by hostname rather
+ * than peer address so a poisoned answer cannot drop these onto the plain path.
  *
- * Everything else gets decoy-SNI camouflage: the ClientHello carries an
- * innocuous name while the certificate is still validated against the real host.
+ * ehgt.org and the GitHub raw host get decoy-SNI camouflage: the ClientHello
+ * carries an innocuous name while the certificate is still validated against the
+ * real host. Everything else keeps plain TLS.
  * This is what makes ehgt.org reachable. ech-proxy gets through there on its
  * SNI-camouflage channel every time, but only about one time in three with plain
  * fragmentation, so fragmentation alone cannot carry that host.
@@ -88,16 +88,14 @@ class EchConscryptSocketFactory(
      * wire SNI.
      */
     override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
-        val peer = runCatching { s.inetAddress }.getOrNull()
-
-        // ECH is for the e-hentai family only.
+        // The e-hentai family always uses ECH.
         //
-        // Being behind Cloudflare is not sufficient: ex.4545810.xyz (the proxy
-        // endpoint) and the DoH hosts also resolve into Cloudflare ranges, and
-        // putting ECH in front of them interferes with vhost routing that already
-        // works over plain TLS. Only e-hentai.org / exhentai.org are actually
-        // reset on a plain ClientHello, so only they take the ECH path.
-        if (peer != null && CloudflareRanges.isCloudflare(peer) && needsEch(host)) {
+        // It is chosen by hostname, not by peer address, so a poisoned or
+        // unexpected address cannot silently drop it onto the plain path: these
+        // hosts are reset on a plain ClientHello and there is no fallback worth
+        // offering. Everything else below keeps plain TLS or, for ehgt.org and
+        // the GitHub host, the decoy SNI.
+        if (needsEch(host)) {
             val sslSocket = delegate.createSocket(s, host, port, autoClose) as SSLSocket
             applyEch(sslSocket)
             return sslSocket

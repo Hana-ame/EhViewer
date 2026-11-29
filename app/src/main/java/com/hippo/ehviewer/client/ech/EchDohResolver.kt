@@ -145,11 +145,11 @@ class EchDohResolver(
     private fun requiresDoh(hostname: String): Boolean {
         val h = hostname.lowercase().trimEnd('.')
         if (h.isEmpty()) return false
-        return h == "ehgt.org" || h.endsWith(".ehgt.org") ||
-            h == "e-hentai.org" || h.endsWith(".e-hentai.org") ||
-            h == "exhentai.org" || h.endsWith(".exhentai.org") ||
-            h == "githubusercontent.com" || h.endsWith(".githubusercontent.com") ||
-            h == "github.com" || h.endsWith(".github.com")
+        // Only the e-hentai family resolves through DoH. ehgt.org and the GitHub
+        // host resolve with the system resolver and simply take the decoy-SNI
+        // path; they do not need a clean answer to work.
+        return h == "e-hentai.org" || h.endsWith(".e-hentai.org") ||
+            h == "exhentai.org" || h.endsWith(".exhentai.org")
     }
 
     private fun queryAddresses(host: String, type: String): List<InetAddress> = try {
