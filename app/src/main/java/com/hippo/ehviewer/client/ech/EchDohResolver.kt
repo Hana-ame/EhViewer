@@ -170,6 +170,7 @@ class EchDohResolver(
 
     companion object {
         const val DEFAULT_PRIMARY = "https://4545810.xyz/doh"
+
         /**
          * Fallback resolvers, all verified reachable from these networks.
          *
@@ -197,6 +198,7 @@ class EchDohResolver(
         const val ECH_CONFIG_HOST = "cloudflare-ech.com"
 
         private const val TTL_MS = 5 * 60 * 1000L
+
         private val ECH_PARAM = Regex("ech=([A-Za-z0-9+/=]+)")
     }
 }
