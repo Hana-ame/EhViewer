@@ -430,8 +430,7 @@ object Settings {
      * reappear after a downgrade, and a corrected notice can be delivered again
      * simply by changing its id.
      */
-    fun hasSeenStartupNotice(id: String): Boolean =
-        getStringSet(KEY_STARTUP_NOTICE_SEEN)?.contains(id) == true
+    fun hasSeenStartupNotice(id: String): Boolean = getStringSet(KEY_STARTUP_NOTICE_SEEN)?.contains(id) == true
 
     fun markStartupNoticeSeen(id: String) {
         putStringToStringSet(KEY_STARTUP_NOTICE_SEEN, id)
