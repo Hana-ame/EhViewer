@@ -77,6 +77,7 @@ android {
         // app and users could not upgrade in place over the existing build.
         // Version follows upstream (1.8.14 / 180015).
         applicationId = "xyz.moonchan.ehviewer"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 180015
         versionName = "1.8.14"
         buildConfigField("String", "VERSION_CODE", "\"${defaultConfig.versionCode}\"")
@@ -140,6 +141,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+
     // https://developer.android.com/jetpack/androidx/releases/activity
     implementation(libs.androidx.activity)
     implementation(libs.androidx.appcompat)
