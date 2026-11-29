@@ -58,7 +58,23 @@ object ExceptionUtils {
                 getString(R.string.error_redirection)
             }
             is ProtocolException, is SocketException, is SSLException -> {
-                getString(R.string.error_socket)
+                // The generic "network error" string hides which failure it was -- a
+                // TLS reset, a timeout, or a DNS miss all look identical to the user
+                // and none of them say which host or address was tried. Surface the
+                // whole cause chain and the exception type so the visible error
+                // carries the diagnostic that would otherwise need a full logcat to
+                // surface.
+                val sb = StringBuilder()
+                var t: Throwable? = e
+                var depth = 0
+                while (t != null && depth < 3) {
+                    val detail = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                    sb.append(detail)
+                    t = t.cause
+                    if (t != null && depth < 2) sb.append(" <- ")
+                    depth++
+                }
+                getString(R.string.error_socket) + " [" + e.javaClass.simpleName + ": " + sb + "]"
             }
             is EhException -> {
                 e.message!!
