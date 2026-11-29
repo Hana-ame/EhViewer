@@ -293,7 +293,6 @@ private class MergedTrustManager(
     }
 
     override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = delegate.acceptedIssuers + extraRoots
-
 }
 
 /**
