@@ -115,8 +115,7 @@ class EchConscryptSocketFactory(
      * (it always passes an already-connected socket) but other callers may reach
      * them, so they honour the same camouflage decision as the main path.
      */
-    override fun createSocket(host: String, port: Int): Socket =
-        delegate.createSocket(eligibleHost(host), port) as SSLSocket
+    override fun createSocket(host: String, port: Int): Socket = delegate.createSocket(eligibleHost(host), port) as SSLSocket
 
     override fun createSocket(
         host: String,
@@ -175,8 +174,7 @@ class EchConscryptSocketFactory(
     private fun decoyFor(realHost: String): String = DECOY_SNI[(realHost.hashCode() and Int.MAX_VALUE) % DECOY_SNI.size]
 
     /** The name to actually put on the wire for [host]. */
-    private fun eligibleHost(host: String): String =
-        if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
+    private fun eligibleHost(host: String): String = if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
 
     /**
      * Hosts that need the decoy SNI.
