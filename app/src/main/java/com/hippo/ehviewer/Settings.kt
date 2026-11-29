@@ -416,6 +416,27 @@ object Settings {
         ?.trimEnd('/')
         ?.takeIf { it.isNotEmpty() }
 
+    /********************
+     ****** Startup notice
+     ********************/
+
+    private const val KEY_STARTUP_NOTICE_SEEN = "startup_notice_seen"
+
+    /**
+     * Notification ids already shown, so a notice is displayed at most once.
+     *
+     * Kept as a set rather than one id because the id is scoped to a version:
+     * remembering the whole history means an older build's notice cannot
+     * reappear after a downgrade, and a corrected notice can be delivered again
+     * simply by changing its id.
+     */
+    fun hasSeenStartupNotice(id: String): Boolean =
+        getStringSet(KEY_STARTUP_NOTICE_SEEN)?.contains(id) == true
+
+    fun markStartupNoticeSeen(id: String) {
+        putStringToStringSet(KEY_STARTUP_NOTICE_SEEN, id)
+    }
+
     val theme: Int
         get() = getIntFromStr(KEY_THEME, DEFAULT_THEME)
     fun putTheme(theme: Int) {
