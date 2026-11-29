@@ -181,14 +181,16 @@ class EchDohResolver(
         else -> type
     }
 
-    /** Decodes standard base64, tolerating the missing padding DNS servers emit. */
+    /**
+     * Decodes standard base64, tolerating the missing padding DNS servers emit.
+     *
+     * Uses android.util.Base64 rather than java.util.Base64: the latter is API 26
+     * and this app supports API 23, where referencing it throws
+     * NoClassDefFoundError inside DNS resolution -- which would take down all
+     * networking rather than just ECH.
+     */
     private fun base64Decode(value: String): ByteArray? = runCatching {
-        val padded = when (value.length % 4) {
-            2 -> "$value=="
-            3 -> "$value="
-            else -> value
-        }
-        java.util.Base64.getDecoder().decode(padded)
+        android.util.Base64.decode(value, android.util.Base64.DEFAULT)
     }.getOrNull()
 
     companion object {

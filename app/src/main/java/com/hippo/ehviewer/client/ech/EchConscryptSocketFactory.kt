@@ -153,7 +153,15 @@ class EchConscryptSocketFactory(
      * carries the decoy name.
      */
 
-    private fun decoyFor(realHost: String): String = DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
+    /**
+     * Picks a decoy for [realHost].
+     *
+     * Uses a plain masked modulo rather than Math.floorMod: the latter is API 24
+     * and this app supports API 23. (hashCode() and Int.MAX_VALUE) is already
+     * non-negative, so the result is a valid index without any floor semantics.
+     */
+    private fun decoyFor(realHost: String): String =
+        DECOY_SNI[(realHost.hashCode() and Int.MAX_VALUE) % DECOY_SNI.size]
 
     /** The name to actually put on the wire for [host]. */
     private fun eligibleHost(host: String): String = if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
