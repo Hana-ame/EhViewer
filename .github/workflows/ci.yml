@@ -53,6 +53,114 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
+      # Blocking the build here rather than after the fact: v3.8.0/v3.8.1 of the
+      # old libech shipped 4 KB-aligned .so files and every one of those APKs
+      # installed fine and crashed at launch on targetSdk >= 35. Nothing in CI
+      # looked at the binaries, so the breakage reached a device first.
+      #
+      # targetSdk is 36, which is past the Android 15 requirement that bundled
+      # native libraries be 16 KB-aligned (both the ZIP data offset and every
+      # PT_LOAD segment). extractNativeLibs=false means the loader mmaps these
+      # straight out of the APK, so a misaligned offset fails at load time.
+      - name: Verify native libraries are 16 KB aligned
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct, sys, zipfile
+
+          apks = [
+              "app/build/outputs/apk/release/app-arm64-v8a-release.apk",
+              "app/build/outputs/apk/release/app-armeabi-v7a-release.apk",
+              "app/build/outputs/apk/release/app-x86_64-release.apk",
+          ]
+          ELF_MAGIC = b"\x7fELF"
+          failures = []
+          checked = 0
+
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  for name in z.namelist():
+                      if not name.endswith(".so"):
+                          continue
+                      info = z.getinfo(name)
+                      if info.compress_type != zipfile.ZIP_STORED:
+                          failures.append(f"{apk}!{name}: compressed, must be STORED")
+                          continue
+                      # The local file header's extra field is what pads the data
+                      # out to the alignment, so the real offset has to be read
+                      # from that header, not from the central directory entry.
+                      with open(apk, "rb") as f:
+                          f.seek(info.header_offset)
+                          local = f.read(30)
+                          sig, _, _, method, _, _, _, _, _, fnlen, extralen = struct.unpack(
+                              "<IHHHHHIIIHH", local
+                          )
+                          if sig != 0x04034B50:
+                              failures.append(f"{apk}!{name}: bad local header")
+                              continue
+                          data_off = info.header_offset + 30 + fnlen + extralen
+                          if data_off % 16384 != 0:
+                              failures.append(
+                                  f"{apk}!{name}: data offset 0x{data_off:x} not 16 KB aligned"
+                              )
+                          f.seek(data_off)
+                          if f.read(4) != ELF_MAGIC:
+                              failures.append(f"{apk}!{name}: no ELF magic at data offset")
+                              continue
+                          f.seek(data_off)
+                          ehdr = f.read(64)
+                          phoff = struct.unpack("<Q", ehdr[32:40])[0]
+                          phentsize = struct.unpack("<H", ehdr[54:56])[0]
+                          phnum = struct.unpack("<H", ehdr[56:58])[0]
+                          f.seek(data_off + phoff)
+                          loads = 0
+                          for _ in range(phnum):
+                              phdr = f.read(phentsize)
+                              if struct.unpack("<I", phdr[0:4])[0] != 1:  # PT_LOAD
+                                  continue
+                              loads += 1
+                              align = struct.unpack("<Q", phdr[48:56])[0]
+                              if align < 16384:
+                                  failures.append(
+                                      f"{apk}!{name}: PT_LOAD align 0x{align:x} < 16384"
+                                  )
+                          if loads == 0:
+                              failures.append(f"{apk}!{name}: no PT_LOAD segments")
+                          checked += 1
+                          print(f"  ok {apk.split('/')[-1]}!{name} (align 16 KB, {loads} PT_LOAD)")
+
+          print(f"\nchecked {checked} native libraries")
+          if failures:
+              print("\nFAILED:")
+              for f in failures:
+                  print(f"  {f}")
+              sys.exit(1)
+          PY
+
+      # The ECH path lives entirely in Conscrypt's bundled BoringSSL, so a
+      # dependency bump that quietly swapped it for a build without ECH would
+      # disable camouflage with no compile error and no test failure.
+      - name: Verify ECH support is present in Conscrypt
+        run: |
+          set -euo pipefail
+          cd app/build/outputs/apk/release
+          mkdir -p /tmp/socheck && cd /tmp/socheck
+          unzip -o -q "$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-arm64-v8a-release.apk" "lib/arm64-v8a/libconscrypt_jni.so"
+          SO=lib/arm64-v8a/libconscrypt_jni.so
+          missing=0
+          for sym in SSL_set1_ech_config_list SSL_get0_ech_name_override SSL_ech_accepted; do
+            if readelf --dyn-syms "$SO" | grep -q "$sym"; then
+              echo "  ok $sym"
+            else
+              echo "  MISSING $sym"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Conscrypt build lacks ECH; camouflage and ECH would silently stop working."
+            exit 1
+          fi
+
       - name: Upload Universal
         uses: actions/upload-artifact@v7
         with:
