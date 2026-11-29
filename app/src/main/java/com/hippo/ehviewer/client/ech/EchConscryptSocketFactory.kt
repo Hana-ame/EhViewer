@@ -151,14 +151,14 @@ class EchConscryptSocketFactory(
  * SSLSocket wrapper that splits the first TLS handshake record across several
  * TCP writes.
  *
- * Purpose: some origins reset the connection when the ClientHello arrives as one
- * segment with a plaintext SNI. Splitting it defeats that particular filter
- * without touching the TLS contents, so certificate verification and every
- * later byte stay exactly as the delegate produced them.
+ * Why: some origins reset the connection when the ClientHello arrives as a
+ * single segment carrying a plaintext SNI. Splitting that first record defeats
+ * the filter without altering TLS contents, so certificate verification and all
+ * later traffic stay byte-identical to what the delegate produces.
  *
- * Only the first write is examined, and only when it begins with the TLS
- * handshake content type (0x16) followed by a 0x03 major version. Everything
- * else, including all post-handshake traffic, is written unchanged.
+ * Only the first write is inspected, and only when it starts with the TLS
+ * handshake content type (0x16) plus a 0x03 major version. Everything else,
+ * including every post-handshake byte, is written unchanged.
  */
 internal class EchFragmentingSocket(
     private val delegate: SSLSocket,
@@ -166,27 +166,33 @@ internal class EchFragmentingSocket(
 ) : SSLSocket() {
 
     @Volatile
-    private var fragmented = false
+    private var firstWriteSeen = false
 
-    private val output: java.io.OutputStream by lazy { FragmentingOutputStream(delegate.outputStream) }
+    private val fragmentingOutput: java.io.OutputStream by lazy {
+        FragmentingOutputStream(delegate.outputStream)
+    }
 
-    override fun startHandshake() = delegate.startHandshake()
+    // ---- TLS behaviour: delegated unchanged ----
 
-    override fun getOutputStream(): java.io.OutputStream = output
-
-    override fun getInputStream(): java.io.InputStream = delegate.inputStream
+    override fun startHandshake() {
+        delegate.startHandshake()
+    }
 
     override fun getSession() = delegate.session
 
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-    override fun setEnabledCipherSuites(suites: Array<String>) = delegate.setEnabledCipherSuites(suites)
+    override fun setEnabledCipherSuites(suites: Array<String>) {
+        delegate.enabledCipherSuites = suites
+    }
 
     override fun getEnabledCipherSuites(): Array<String> = delegate.enabledCipherSuites
 
     override fun getSupportedProtocols(): Array<String> = delegate.supportedProtocols
 
-    override fun setEnabledProtocols(protocols: Array<String>) = delegate.setEnabledProtocols(protocols)
+    override fun setEnabledProtocols(protocols: Array<String>) {
+        delegate.enabledProtocols = protocols
+    }
 
     override fun getEnabledProtocols(): Array<String> = delegate.enabledProtocols
 
@@ -204,7 +210,9 @@ internal class EchFragmentingSocket(
 
     override fun getUseClientMode(): Boolean = delegate.useClientMode
 
-    override fun setUseClientMode(mode: Boolean) = delegate.useClientMode = mode
+    override fun setUseClientMode(mode: Boolean) {
+        delegate.useClientMode = mode
+    }
 
     override fun getNeedClientAuth(): Boolean = delegate.needClientAuth
 
@@ -218,93 +226,163 @@ internal class EchFragmentingSocket(
         delegate.wantClientAuth = want
     }
 
-    override fun getRemoteSocketAddress() = delegate.remoteSocketAddress
+    override fun addHandshakeCompletedListener(listener: javax.net.ssl.HandshakeCompletedListener) {
+        delegate.addHandshakeCompletedListener(listener)
+    }
 
-    override fun getLocalSocketAddress() = delegate.localSocketAddress
+    override fun removeHandshakeCompletedListener(
+        listener: javax.net.ssl.HandshakeCompletedListener,
+    ) {
+        delegate.removeHandshakeCompletedListener(listener)
+    }
+
+    // ---- socket plumbing: delegated unchanged ----
+
+    override fun getInputStream(): java.io.InputStream = delegate.inputStream
+
+    override fun getOutputStream(): java.io.OutputStream = fragmentingOutput
 
     override fun getInetAddress(): InetAddress = delegate.inetAddress
 
     override fun getPort(): Int = delegate.port
 
+    override fun getLocalAddress(): InetAddress = delegate.localAddress
+
+    override fun getLocalPort(): Int = delegate.localPort
+
+    override fun getRemoteSocketAddress() = delegate.remoteSocketAddress
+
+    override fun getLocalSocketAddress() = delegate.localSocketAddress
+
     override fun isConnected(): Boolean = delegate.isConnected
 
     override fun isClosed(): Boolean = delegate.isClosed
+
+    override fun isBound(): Boolean = delegate.isBound
+
+    override fun isInputShutdown(): Boolean = delegate.isInputShutdown
+
+    override fun isOutputShutdown(): Boolean = delegate.isOutputShutdown
+
+    override fun setTcpNoDelay(on: Boolean) {
+        delegate.tcpNoDelay = on
+    }
+
+    override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
+
+    override fun setSoLinger(on: Boolean, linger: Int) {
+        delegate.setSoLinger(on, linger)
+    }
+
+    override fun getSoLinger(): Int = delegate.soLinger
+
+    override fun setSoTimeout(timeout: Int) {
+        delegate.soTimeout = timeout
+    }
+
+    override fun getSoTimeout(): Int = delegate.soTimeout
+
+    override fun setSendBufferSize(size: Int) {
+        delegate.sendBufferSize = size
+    }
+
+    override fun getSendBufferSize(): Int = delegate.sendBufferSize
+
+    override fun setReceiveBufferSize(size: Int) {
+        delegate.receiveBufferSize = size
+    }
+
+    override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
+
+    override fun setKeepAlive(on: Boolean) {
+        delegate.keepAlive = on
+    }
+
+    override fun getKeepAlive(): Boolean = delegate.keepAlive
+
+    override fun setReuseAddress(on: Boolean) {
+        delegate.reuseAddress = on
+    }
+
+    override fun getReuseAddress(): Boolean = delegate.reuseAddress
+
+    override fun setTrafficClass(tc: Int) {
+        delegate.trafficClass = tc
+    }
+
+    override fun getTrafficClass(): Int = delegate.trafficClass
+
+    override fun setPerformancePreferences(connectionTime: Int, latency: Int, bandwidth: Int) {
+        delegate.setPerformancePreferences(connectionTime, latency, bandwidth)
+    }
+
+    override fun bind(bindpoint: java.net.SocketAddress) {
+        delegate.bind(bindpoint)
+    }
+
+    override fun connect(endpoint: java.net.SocketAddress, timeout: Int) {
+        delegate.connect(endpoint, timeout)
+    }
+
+    override fun shutdownInput() {
+        delegate.shutdownInput()
+    }
+
+    override fun shutdownOutput() {
+        delegate.shutdownOutput()
+    }
 
     override fun close() {
         delegate.close()
     }
 
-    override fun shutdownInput() = delegate.shutdownInput()
-
-    override fun shutdownOutput() = delegate.shutdownOutput()
-
-    override fun setSoTimeout(timeout: Int) = delegate.soTimeout = timeout
-
-    override fun getSoTimeout(): Int = delegate.soTimeout
-
-    override fun setTcpNoDelay(on: Boolean) = delegate.tcpNoDelay = on
-
-    override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
-
-    override fun setKeepAlive(on: Boolean) = delegate.keepAlive = on
-
-    override fun getKeepAlive(): Boolean = delegate.keepAlive
-
-    override fun setSoLinger(on: Boolean, linger: Int) = delegate.setSoLinger(on, linger)
-
-    override fun getSoLinger(): Int = delegate.soLinger
-
-    override fun setSendBufferSize(size: Int) = delegate.sendBufferSize = size
-
-    override fun getSendBufferSize(): Int = delegate.sendBufferSize
-
-    override fun setReceiveBufferSize(size: Int) = delegate.receiveBufferSize = size
-
-    override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
-
     override fun toString(): String = "EchFragmentingSocket($delegate)"
 
     /**
-     * Writes everything byte-for-byte, but emits the first TLS ClientHello in
+     * Writes byte-for-byte, except the first TLS ClientHello which is emitted in
      * small chunks.
      *
-     * tcpNoDelay is enabled before the chunked write: without it the kernel may
-     * coalesce the segments back into one packet, which defeats the purpose.
+     * tcpNoDelay is enabled before the chunked write: otherwise the kernel may
+     * coalesce the segments back into a single packet, defeating the purpose.
      */
     private inner class FragmentingOutputStream(
-        private val delegateStream: java.io.OutputStream,
+        private val out: java.io.OutputStream,
     ) : java.io.OutputStream() {
 
         override fun write(b: Int) {
-            delegateStream.write(b)
+            out.write(b)
         }
 
         override fun write(b: ByteArray, off: Int, len: Int) {
-            if (fragmented || len <= 0) {
-                delegateStream.write(b, off, len)
+            if (firstWriteSeen || len <= 0) {
+                out.write(b, off, len)
                 return
             }
-            fragmented = true
-            val isClientHello = len >= 2 &&
+            firstWriteSeen = true
+            val looksLikeClientHello = len >= 2 &&
                 b[off] == TLS_HANDSHAKE_CONTENT_TYPE &&
                 b[off + 1] == TLS_MAJOR_VERSION
-            if (!isClientHello) {
-                delegateStream.write(b, off, len)
+            if (!looksLikeClientHello) {
+                out.write(b, off, len)
                 return
             }
             runCatching { delegate.tcpNoDelay = true }
             var written = 0
             while (written < len) {
                 val chunk = minOf(FRAGMENT_SIZE, len - written)
-                delegateStream.write(b, off + written, chunk)
-                delegateStream.flush()
+                out.write(b, off + written, chunk)
+                out.flush()
                 written += chunk
             }
         }
 
-        override fun flush() = delegateStream.flush()
+        override fun flush() {
+            out.flush()
+        }
 
-        override fun close() = delegateStream.close()
+        override fun close() {
+            out.close()
+        }
     }
 
     companion object {
@@ -312,8 +390,8 @@ internal class EchFragmentingSocket(
         private const val TLS_MAJOR_VERSION: Byte = 0x03
 
         /**
-         * Bytes per segment. 16 is comfortably below any plausible MTU and small
-         * enough that the SNI never fits in the first segment.
+         * Bytes per segment: small enough that the SNI never lands in the first
+         * segment, and far below any plausible path MTU.
          */
         private const val FRAGMENT_SIZE = 16
     }
