@@ -97,7 +97,7 @@ class EchConscryptSocketFactory(
         // the GitHub host, the decoy SNI.
         if (needsEch(host)) {
             val sslSocket = delegate.createSocket(s, host, port, autoClose) as SSLSocket
-            applyEch(sslSocket)
+            applyEch(sslSocket, host)
             return sslSocket
         }
 
@@ -138,7 +138,7 @@ class EchConscryptSocketFactory(
         localPort: Int,
     ): Socket = delegate.createSocket(address, port, localAddress, localPort) as SSLSocket
 
-    private fun applyEch(socket: SSLSocket) {
+    private fun applyEch(socket: SSLSocket, host: String) {
         if (!conscryptAvailable || !Conscrypt.isConscrypt(socket)) return
         val config = resolver.echConfigList() ?: run {
             Log.w(TAG, "no ECH config available; using plain TLS")
