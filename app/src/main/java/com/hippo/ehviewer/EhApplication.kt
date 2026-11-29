@@ -265,25 +265,38 @@ class EhApplication :
         }
 
         /**
-         * Conscrypt-backed TLS with blind ECH on Cloudflare addresses and
-         * ClientHello fragmentation elsewhere.
+         * Platform trust plus the bundled isrgrootx1 root.
+         *
+         * Shared so the Conscrypt factory installs its verifier on the very same
+         * trust manager OkHttp uses for this client.
+         */
+        private val handshakeCertificates by lazy {
+            val cf = CertificateFactory.getInstance("X.509")
+            val cert = application.resources.openRawResource(R.raw.isrgrootx1).use {
+                cf.generateCertificates(it).first() as X509Certificate
+            }
+            HandshakeCertificates.Builder()
+                .addPlatformTrustedCertificates()
+                .addTrustedCertificate(cert)
+                .build()
+        }
+
+        /**
+         * Conscrypt-backed TLS: blind ECH on Cloudflare addresses, decoy-SNI
+         * camouflage elsewhere.
          *
          * Null when Conscrypt cannot be installed, in which case the app falls
          * back to the platform TLS stack -- connectivity degrades, nothing crashes.
          */
         private val echSocketFactory by lazy {
-            EchConscryptSocketFactory.createOrNull(echDohResolver, certs.trustManager)
+            EchConscryptSocketFactory.createOrNull(
+                echDohResolver,
+                handshakeCertificates.trustManager,
+            )
         }
 
         val nonCacheOkHttpClient by lazy {
-            val cf = CertificateFactory.getInstance("X.509")
-            val cert = application.resources.openRawResource(R.raw.isrgrootx1).use {
-                cf.generateCertificates(it).first() as X509Certificate
-            }
-            val certs = HandshakeCertificates.Builder()
-                .addPlatformTrustedCertificates()
-                .addTrustedCertificate(cert)
-                .build()
+            val certs = handshakeCertificates
             OkHttpClient.Builder().apply {
                 cookieJar(EhCookieStore)
                 proxySelector(ehProxySelector)
