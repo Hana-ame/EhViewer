@@ -265,16 +265,23 @@ class EhApplication :
         }
 
         /**
-         * Platform trust plus the bundled isrgrootx1 root.
-         *
-         * Shared so the Conscrypt factory installs its verifier on the very same
-         * trust manager OkHttp uses for this client.
+         * Platform trust plus the bundled isrgrootx1 root, for OkHttp's own TLS
+         * path. The Conscrypt factory builds an equivalent trust manager itself
+         * (a foreign one is rejected at handshake time) and merges the same root.
          */
         private val handshakeCertificates by lazy {
             HandshakeCertificates.Builder()
                 .addPlatformTrustedCertificates()
                 .addTrustedCertificate(bundledRoot)
                 .build()
+        }
+
+        /** The extra root the app bundles, needed when building the TLS factory. */
+        private val bundledRoot by lazy {
+            val cf = CertificateFactory.getInstance("X.509")
+            application.resources.openRawResource(R.raw.isrgrootx1).use {
+                cf.generateCertificates(it).first() as X509Certificate
+            }
         }
 
         /**
@@ -284,14 +291,6 @@ class EhApplication :
          * Null when Conscrypt cannot be installed, in which case the app falls
          * back to the platform TLS stack -- connectivity degrades, nothing crashes.
          */
-        /** The extra root the app bundles, needed when building the TLS factory. */
-        private val bundledRoot by lazy {
-            val cf = CertificateFactory.getInstance("X.509")
-            application.resources.openRawResource(R.raw.isrgrootx1).use {
-                cf.generateCertificates(it).first() as X509Certificate
-            }
-        }
-
         private val echSocketFactory by lazy {
             // The factory builds Conscrypt's own trust manager (a foreign one is
             // rejected at handshake time) and merges the bundled root into it, so
