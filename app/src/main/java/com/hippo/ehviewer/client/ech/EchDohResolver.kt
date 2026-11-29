@@ -63,7 +63,13 @@ class EchDohResolver(
     override fun lookup(hostname: String): List<InetAddress> {
         cache[hostname]?.let { if (it.expiresAt > System.currentTimeMillis()) return it.value }
 
-        val resolved = queryAddresses(hostname, "A") + queryAddresses(hostname, "AAAA")
+        // IPv4 first. These hosts publish AAAA records too, but IPv6 is
+        // frequently unusable on the networks this app targets, and OkHttp would
+        // spend a connect timeout on each v6 address before falling back. Ordering
+        // v4 first keeps the happy path fast without removing v6 as a fallback.
+        val v4 = queryAddresses(hostname, "A")
+        val v6 = queryAddresses(hostname, "AAAA")
+        val resolved = v4 + v6
         if (resolved.isEmpty()) {
             // DoH is down or blocked: the system resolver is worse than nothing
             // for blocked hosts, but it keeps unrelated traffic working.

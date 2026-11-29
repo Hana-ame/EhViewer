@@ -272,7 +272,7 @@ class EhApplication :
          * back to the platform TLS stack -- connectivity degrades, nothing crashes.
          */
         private val echSocketFactory by lazy {
-            EchConscryptSocketFactory.createOrNull(echDohResolver)
+            EchConscryptSocketFactory.createOrNull(echDohResolver, certs.trustManager)
         }
 
         val nonCacheOkHttpClient by lazy {

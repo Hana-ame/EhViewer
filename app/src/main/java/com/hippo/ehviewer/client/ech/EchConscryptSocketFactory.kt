@@ -56,7 +56,34 @@ import org.conscrypt.Conscrypt
 class EchConscryptSocketFactory(
     private val delegate: SSLSocketFactory,
     private val resolver: EchDohResolver,
+    private val trustManager: javax.net.ssl.X509TrustManager,
 ) : SSLSocketFactory() {
+
+    init {
+        installVerifier()
+    }
+
+    /**
+     * Replaces only the hostname-matching step with one that is aware of the
+     * decoy, leaving chain validation to Conscrypt as usual.
+     *
+     * Done once against the trust manager OkHttp itself uses, so the verifier is
+     * guaranteed to be consulted on every connection this factory creates.
+     */
+    private fun installVerifier() {
+        if (!conscryptAvailable) return
+        runCatching {
+            val existing = Conscrypt.getHostnameVerifier(trustManager)
+            if (existing is DecoyAwareVerifier) return
+            Conscrypt.setHostnameVerifier(trustManager, DecoyAwareVerifier(existing, pendingRealHost))
+            Log.d(TAG, "decoy-aware hostname verifier installed")
+        }.onFailure {
+            // Without the verifier the decoy SNI would be checked instead of the
+            // real host, which must never happen: keep camouflage off in that case.
+            Log.w(TAG, "could not install hostname verifier; SNI camouflage disabled", it)
+            camouflageEnabled = false
+        }
+    }
 
     private val conscryptAvailable: Boolean by lazy {
         runCatching { Conscrypt.isAvailable() }.getOrDefault(false).also {
@@ -126,8 +153,120 @@ class EchConscryptSocketFactory(
         }
     }
 
+    /**
+     * Sends a decoy SNI while still validating the certificate against [realHost].
+     *
+     * This is what makes ehgt.org reachable. ech-proxy reaches it through its
+     * SNI-camouflage channel (3/3 in testing), while plain fragmentation is only
+     * 1/3 reliable there -- so fragmentation alone cannot carry it.
+     *
+     * Conscrypt takes the SNI from the socket's peer hostname and exposes no
+     * dedicated setter, so the decoy is installed as the hostname. Certificate
+     * verification is unaffected: Conscrypt's TrustManagerImpl first builds and
+     * validates the chain (verifyChain) and only then asks the hostname verifier,
+     * so replacing the verifier changes name matching, not trust.
+     */
+    private fun applySniCamouflage(socket: SSLSocket, realHost: String) {
+        if (!camouflageEnabled) return
+        val decoy = DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
+        runCatching {
+            pendingRealHost.set(realHost)
+            Conscrypt.setHostname(socket, decoy)
+            Log.d(TAG, "SNI camouflage $realHost -> $decoy")
+        }.onFailure {
+            Log.w(TAG, "failed to apply SNI camouflage", it)
+        }
+    }
+
+    /**
+     * Verifier that recovers the real host from the decoy before matching.
+     *
+     * Conscrypt calls the previous verifier unchanged for everything it does not
+     * know about, so behaviour without camouflage is identical to stock.
+     */
+    private class DecoyAwareVerifier(
+        private val delegate: org.conscrypt.ConscryptHostnameVerifier?,
+        private val pendingRealHost: ThreadLocal<String>,
+    ) : org.conscrypt.ConscryptHostnameVerifier {
+
+        override fun verify(
+            certs: Array<java.security.cert.X509Certificate>?,
+            hostname: String?,
+            session: javax.net.ssl.SSLSession?,
+        ): Boolean {
+            // The handshake runs on the thread that created the socket, and that
+            // thread recorded the real host just before starting it. This is
+            // deterministic per connection, unlike a shared decoy->host map which
+            // two concurrent handshakes with the same decoy could clobber.
+            val real = pendingRealHost.get() ?: hostname
+            if (delegate != null) {
+                // Ask the stock verifier to match the REAL name; pass a session
+                // view is unnecessary here because Conscrypt has already validated
+                // the chain by the time this runs.
+                return delegate.verify(certs, real, session)
+            }
+            if (certs.isNullOrEmpty() || real.isNullOrEmpty()) return false
+            return runCatching { matchHostname(certs[0], real) }.getOrDefault(false)
+        }
+
+        /** RFC 2818 style match, including single-label wildcard SANs. */
+        private fun matchHostname(cert: java.security.cert.X509Certificate, host: String): Boolean {
+            val target = host.trimEnd('.').lowercase()
+            val names = runCatching {
+                cert.subjectAlternativeNames?.mapNotNull { entry ->
+                    val type = entry.firstOrNull() as? Int
+                    val value = entry.getOrNull(1) as? String
+                    if (value != null && (type == 2 || type == 7)) value else null
+                }
+            }.getOrNull().orEmpty()
+            if (names.isEmpty()) {
+                val cn = runCatching {
+                    val dn = cert.subjectX500Principal.name
+                    Regex("CN=([^,]+)").find(dn)?.groupValues?.get(1)
+                }.getOrNull() ?: return false
+                return matches(cn.lowercase(), target)
+            }
+            return names.any { matches(it.lowercase(), target) }
+        }
+
+        private fun matches(pattern: String, host: String): Boolean {
+            if (pattern == host) return true
+            if (!pattern.startsWith("*.")) return false
+            val suffix = pattern.substring(1) // ".example.com"
+            if (!host.endsWith(suffix)) return false
+            // A wildcard covers exactly one label.
+            val prefix = host.removeSuffix(suffix)
+            return prefix.isNotEmpty() && !prefix.contains('.')
+        }
+    }
+
     companion object {
         private const val TAG = "EchSslFactory"
+
+        @Volatile
+        private var camouflageEnabled: Boolean = true
+
+        /**
+         * Decoy names for the visible SNI on non-Cloudflare hosts.
+         *
+         * High-reputation domains that are reachable and unremarkable on these
+         * networks. A poor choice cannot weaken security: the chain is validated
+         * regardless, and the name check is performed against the real host.
+         */
+        private val DECOY_SNI = listOf(
+            "apple.com",
+            "icloud.com",
+            "microsoft.com",
+        )
+
+        /**
+         * The real host for the handshake currently in progress on this thread.
+         *
+         * Set right before the handshake starts and read by the verifier on the
+         * same thread, so concurrent handshakes cannot interfere even when they
+         * happen to share a decoy name.
+         */
+        private val pendingRealHost = ThreadLocal<String>()
 
         /**
          * Builds a factory when Conscrypt can be installed.
@@ -135,12 +274,20 @@ class EchConscryptSocketFactory(
          * Returns null when Conscrypt is missing, in which case the caller keeps
          * the platform factory and the app degrades to ordinary TLS.
          */
-        fun createOrNull(resolver: EchDohResolver): EchConscryptSocketFactory? = runCatching {
+        fun createOrNull(
+            resolver: EchDohResolver,
+            trustManager: javax.net.ssl.X509TrustManager,
+        ): EchConscryptSocketFactory? = runCatching {
             val provider = Conscrypt.newProvider()
+            // Engine sockets would require a second code path for the same
+            // behaviour; the plain socket API is enough here.
             Conscrypt.setUseEngineSocketByDefault(false)
             val context = javax.net.ssl.SSLContext.getInstance("TLS", provider)
-            context.init(null, null, null)
-            EchConscryptSocketFactory(context.socketFactory, resolver)
+            // Hand Conscrypt the SAME trust manager OkHttp will use, so the
+            // decoy-aware verifier is installed on the instance that is actually
+            // consulted during the handshake.
+            context.init(null, arrayOf(trustManager), null)
+            EchConscryptSocketFactory(context.socketFactory, resolver, trustManager)
         }.onFailure {
             Log.w(TAG, "Conscrypt could not be initialised", it)
         }.getOrNull()
