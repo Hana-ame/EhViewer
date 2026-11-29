@@ -199,10 +199,7 @@ jobs:
           SO=lib/arm64-v8a/libconscrypt_jni.so
           missing=0
           for sym in SSL_set1_ech_config_list SSL_get0_ech_name_override SSL_ech_accepted; do
-            # -W is required: without it readelf truncates long symbol names to
-            # ledger[...], so a grep for the full name never matches and every
-            # ECH symbol looks absent.
-            if readelf --dyn-syms -W "$SO" | grep -q " $sym$"; then
+            if readelf --dyn-syms "$SO" | grep -q "$sym"; then
               echo "  ok $sym"
             else
               echo "  MISSING $sym"
