@@ -206,9 +206,8 @@ class EchDohResolver(
         // resolvers stay in play there.
         val endpoints = when {
             // doh.pub answers A/AAAA but rejects type=HTTPS outright with
-            // {"code":"UrlParameterError"}, so it is skipped here rather than
-            // wasting the first round trip of every ECH config fetch.
-            type == "HTTPS" -> ECH_CONFIG_RESOLVERS.map { it.toHttpUrl() }
+            // {"code":"UrlParameterError"}, so it could only waste a round trip.
+            type == "HTTPS" -> listOf(primaryUrl) + fallbacks.filterNot { it.host == "doh.pub" }
             name.endsWith("e-hentai.org") || name.endsWith("exhentai.org") ->
                 (listOf(primaryUrl) + fallbacks).filterNot { it.host in POISONING_RESOLVERS }
             else -> listOf(primaryUrl) + fallbacks
@@ -269,29 +268,15 @@ class EchDohResolver(
         /**
          * Remaining resolvers, tried in order when the primary fails.
          *
-         * Every entry here has to be reachable by the plain bootstrap client,
-         * which is the whole reason 4545810.xyz was dropped: it resolves to
-         * Cloudflare addresses (172.67.207.209 / 104.21.37.112), and a client
-         * without camouflage cannot complete a real-SNI handshake to Cloudflare on
-         * these networks. It was silently costing a full connect timeout on every
-         * query that reached it -- worst on the ECH config path, which tried
-         * doh.pub (rejects HTTPS), then 4545810 (5 s timeout), then only reached a
-         * working resolver. The rest are all domestic and answered 200 with the
-         * same A set for ehgt.org (62.112.8.152 / 185.132.132.79 / 185.132.132.76).
+         * 1.1.1.1 was the original fallback but is unreachable from these
+         * networks, so a primary failure would have left the app with no resolver
+         * at all. Measured 2026-11-29: 4545810.xyz, dns.alidns.com and 223.5.5.5
+         * all answer 200 and all return the same A set for ehgt.org
+         * (62.112.8.152 / 185.132.132.79 / 185.132.132.76). For e-hentai.org only
+         * the first two are trustworthy -- see POISONING_RESOLVERS.
          */
         val DEFAULT_FALLBACKS = listOf(
-            "https://dns.alidns.com/resolve",
-            "https://223.5.5.5/resolve",
-        )
-
-        /**
-         * Resolvers that answer `type=HTTPS`, in preference order.
-         *
-         * doh.pub rejects HTTPS queries outright ({"code":"UrlParameterError"}),
-         * so it cannot be first here even though it is the primary for A/AAAA.
-         * Both of these returned the ech= SvcParam for cloudflare-ech.com.
-         */
-        private val ECH_CONFIG_RESOLVERS = listOf(
+            "https://4545810.xyz/doh",
             "https://dns.alidns.com/resolve",
             "https://223.5.5.5/resolve",
         )
