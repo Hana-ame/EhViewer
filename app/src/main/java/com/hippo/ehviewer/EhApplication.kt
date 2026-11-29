@@ -314,6 +314,14 @@ class EhApplication :
                 if (echFactory != null) {
                     sslSocketFactory(echFactory, certs.trustManager)
                 } else {
+                    // No Conscrypt means no ECH and no SNI camouflage, so the
+                    // blocked hosts become unreachable. Log it loudly: otherwise
+                    // the only symptom is images silently failing to load.
+                    android.util.Log.w(
+                        "EhApplication",
+                        "Conscrypt unavailable: ECH and SNI camouflage disabled; " +
+                            "ehgt.org and e-hentai.org will be unreachable",
+                    )
                     sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
                 }
                 addInterceptor(CloudflareInterceptor(application))
