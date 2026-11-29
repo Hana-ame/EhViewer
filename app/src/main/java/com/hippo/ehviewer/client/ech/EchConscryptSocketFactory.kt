@@ -103,27 +103,23 @@ class EchConscryptSocketFactory(
         return EchFragmentingSocket(sslSocket)
     }
 
-    override fun createSocket(host: String, port: Int): Socket =
-        EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
+    override fun createSocket(host: String, port: Int): Socket = EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
 
     override fun createSocket(
         host: String,
         port: Int,
         localHost: InetAddress,
         localPort: Int,
-    ): Socket =
-        EchFragmentingSocket(delegate.createSocket(host, port, localHost, localPort) as SSLSocket)
+    ): Socket = EchFragmentingSocket(delegate.createSocket(host, port, localHost, localPort) as SSLSocket)
 
-    override fun createSocket(host: InetAddress, port: Int): Socket =
-        EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
+    override fun createSocket(host: InetAddress, port: Int): Socket = EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
 
     override fun createSocket(
         address: InetAddress,
         port: Int,
         localAddress: InetAddress,
         localPort: Int,
-    ): Socket =
-        EchFragmentingSocket(delegate.createSocket(address, port, localAddress, localPort) as SSLSocket)
+    ): Socket = EchFragmentingSocket(delegate.createSocket(address, port, localAddress, localPort) as SSLSocket)
 
     private fun applyEch(socket: SSLSocket) {
         if (!conscryptAvailable || !Conscrypt.isConscrypt(socket)) return
@@ -158,8 +154,7 @@ class EchConscryptSocketFactory(
         }
     }
 
-    private fun decoyFor(realHost: String): String =
-        DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
+    private fun decoyFor(realHost: String): String = DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
 
     /**
      * Matches certificates against the real host even when the SNI was a decoy.
