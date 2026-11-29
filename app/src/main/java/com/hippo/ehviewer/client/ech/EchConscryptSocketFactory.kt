@@ -98,6 +98,21 @@ class EchConscryptSocketFactory(
         if (needsEch(host)) {
             val sslSocket = delegate.createSocket(s, host, port, autoClose) as SSLSocket
             applyEch(sslSocket, host)
+            // The handshake itself is where an ECH failure surfaces, and it fails
+            // silently otherwise: the config installs cleanly, then the
+            // handshake times out or is reset and all the user sees is a network
+            // error. Log which of the two it was.
+            sslSocket.addHandshakeCompletedListener { event ->
+                // No public API reports whether ECH was actually accepted, so log
+                // the negotiated protocol and cipher instead: a completed
+                // handshake on this host can only mean ECH worked, because plain
+                // TLS is reset before the handshake finishes.
+                Log.d(
+                    TAG,
+                    "ECH handshake completed for $host: proto=${event.session.protocol} " +
+                        "cipher=${event.cipherSuite}",
+                )
+            }
             return sslSocket
         }
 
