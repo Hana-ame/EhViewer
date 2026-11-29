@@ -61,6 +61,12 @@ class EchDohResolver(
     /** Resolves A/AAAA over DoH, falling back to the system resolver on failure. */
     @Throws(IOException::class)
     override fun lookup(hostname: String): List<InetAddress> {
+        // Only the hosts this component exists for are forced through DoH.
+        // Everything else uses the platform resolver: routing all app traffic
+        // through one DoH endpoint would make the whole app depend on that
+        // endpoint being up, and would hand it a complete browsing profile.
+        if (!requiresDoh(hostname)) return Dns.SYSTEM.lookup(hostname)
+
         cache[hostname]?.let { if (it.expiresAt > System.currentTimeMillis()) return it.value }
 
         // IPv4 only, unless the host publishes no A record at all.
@@ -97,6 +103,23 @@ class EchDohResolver(
         val bytes = queryEchConfig() ?: return null
         echConfig = CachedEchConfig(bytes, System.currentTimeMillis() + TTL_MS)
         return bytes
+    }
+
+    /**
+     * Hosts whose DNS answers must be controlled.
+     *
+     * ehgt.org and the E-Hentai/ExHentai families are blocked or poisoned
+     * locally, and Cloudflare-hosted hosts need a clean answer so the peer
+     * address can be matched against Cloudflare's ranges for the ECH decision.
+     */
+    private fun requiresDoh(hostname: String): Boolean {
+        val h = hostname.lowercase().trimEnd('.')
+        if (h.isEmpty()) return false
+        return h == "ehgt.org" || h.endsWith(".ehgt.org") ||
+            h == "e-hentai.org" || h.endsWith(".e-hentai.org") ||
+            h == "exhentai.org" || h.endsWith(".exhentai.org") ||
+            h == "githubusercontent.com" || h.endsWith(".githubusercontent.com") ||
+            h == "github.com" || h.endsWith(".github.com")
     }
 
     private fun queryAddresses(host: String, type: String): List<InetAddress> = try {
