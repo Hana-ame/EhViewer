@@ -60,9 +60,17 @@ object StartupNotice {
     private const val NOTICE_URL =
         "https://raw.githubusercontent.com/Hana-ame/EhViewer/master/notification.json"
 
+    /**
+     * Client for the notice fetch.
+     *
+     * Derived from the same base as the rest of the app so it inherits the
+     * camouflage socket factory: raw.githubusercontent.com is reset on a plain
+     * ClientHello here and only completes under a decoy SNI, so a freshly built
+     * client without that factory would never fetch anything. Timeouts stay
+     * short because a missing notice must not delay startup.
+     */
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .proxySelector(EhApplication.ehProxySelector)
+        EhApplication.nonCacheOkHttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .readTimeout(Duration.ofSeconds(4))
             .callTimeout(Duration.ofSeconds(6))
