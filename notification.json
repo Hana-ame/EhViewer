@@ -1,7 +1,7 @@
 {
   "versionCode": 180015,
   "id": "v180015-ech",
-  "enabled": false,
+  "enabled": true,
   "title": "ECH support",
   "message": "This build reaches ehgt.org through SNI camouflage and e-hentai.org over ECH.\n\nIf covers do not load, send a logcat containing the lines starting with 'SNI camouflage' or 'ECH config applied'."
 }
