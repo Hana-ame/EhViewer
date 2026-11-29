@@ -321,6 +321,13 @@ class EhApplication :
                 proxySelector(ehProxySelector)
                 // Resolve through DoH so a poisoned local answer never reaches TLS.
                 dns(echDohResolver)
+                // Bound the ECH path so a stalled handshake reports an error
+                // instead of hanging until OkHttp's default 10s timeouts.
+                // ech-proxy, a known-working implementation, uses 3.5s dial and
+                // 4s handshake over the same ECH route.
+                connectTimeout(java.time.Duration.ofMillis(3500))
+                readTimeout(java.time.Duration.ofSeconds(4))
+                writeTimeout(java.time.Duration.ofSeconds(4))
                 // Prefer the ECH-capable factory; keep the pinned trust manager
                 // either way so the isrgrootx1 addition still applies.
                 val echFactory = echSocketFactory
