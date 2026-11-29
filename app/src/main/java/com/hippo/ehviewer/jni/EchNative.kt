@@ -26,17 +26,16 @@ object EchNative {
     @Volatile
     private var loaded: Boolean = false
 
+    // DIAGNOSTIC BUILD: the native library is never loaded.
+    //
+    // This isolates whether a startup crash comes from libech at all. If this
+    // build launches and the normal one does not, the fault is in the native
+    // loading path (Go runtime init, dlopen, signal handler), not in the rest of
+    // the ECH work. If this build also crashes, libech is innocent and the cause
+    // is elsewhere (the upstream 1.8.14 merge, resources, R8, ...).
     init {
-        loaded = runCatching {
-            // libech.so provides ECHDoRequest & friends; the Java_* JNI thunks
-            // live in libehviewer.so (src/main/cpp/ech_jni.c). Loading order
-            // therefore matters: load ech first so the dlopen("libech.so") in
-            // ech_jni.c can find it, then let the JNI call verify the surface.
-            System.loadLibrary("ech")
-            nativeIsAvailable()
-        }.onFailure {
-            Log.w(TAG, "libech.so unavailable; ECH transport disabled", it)
-        }.getOrDefault(false)
+        Log.i(TAG, "DIAGNOSTIC BUILD: native ECH disabled on purpose; libech.so not loaded")
+        loaded = false
     }
 
     val isAvailable: Boolean
