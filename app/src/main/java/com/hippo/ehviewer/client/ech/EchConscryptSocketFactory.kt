@@ -146,7 +146,7 @@ class EchConscryptSocketFactory(
         }
         runCatching {
             Conscrypt.setEchConfigList(socket, config)
-            Log.d(TAG, "ECH config applied")
+            Log.d(TAG, "ECH config applied (${config.size}B) for $host")
         }.onFailure {
             Log.w(TAG, "failed to apply ECH config", it)
         }
