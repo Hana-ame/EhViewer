@@ -155,8 +155,7 @@ class EchConscryptSocketFactory(
     private fun decoyFor(realHost: String): String = DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
 
     /** The name to actually put on the wire for [host]. */
-    private fun eligibleHost(host: String): String =
-        if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
+    private fun eligibleHost(host: String): String = if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
 
     /**
      * Hosts that need the decoy SNI.
