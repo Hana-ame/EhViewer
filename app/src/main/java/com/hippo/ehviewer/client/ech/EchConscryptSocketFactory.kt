@@ -91,20 +91,26 @@ class EchConscryptSocketFactory(
             return EchFragmentingSocket(delegate.createSocket(s, host, port, autoClose) as SSLSocket)
         }
 
-        val decoy = decoyFor(host)
+        val decoy = eligibleHost(host)
         val sslSocket = delegate.createSocket(s, decoy, port, autoClose) as SSLSocket
         Log.d(TAG, "SNI camouflage $host -> $decoy")
         return EchFragmentingSocket(sslSocket)
     }
 
-    override fun createSocket(host: String, port: Int): Socket = EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
+    /**
+     * The String-host overloads dial their own connection, so the disguise has to
+     * be decided before the peer address is known. They are not used by OkHttp
+     * (it always passes an already-connected socket) but other callers may reach
+     * them, so they honour the same camouflage decision as the main path.
+     */
+    override fun createSocket(host: String, port: Int): Socket = EchFragmentingSocket(delegate.createSocket(eligibleHost(host), port) as SSLSocket)
 
     override fun createSocket(
         host: String,
         port: Int,
         localHost: InetAddress,
         localPort: Int,
-    ): Socket = EchFragmentingSocket(delegate.createSocket(host, port, localHost, localPort) as SSLSocket)
+    ): Socket = EchFragmentingSocket(delegate.createSocket(eligibleHost(host), port, localHost, localPort) as SSLSocket)
 
     override fun createSocket(host: InetAddress, port: Int): Socket = EchFragmentingSocket(delegate.createSocket(host, port) as SSLSocket)
 
@@ -147,6 +153,10 @@ class EchConscryptSocketFactory(
      */
 
     private fun decoyFor(realHost: String): String = DECOY_SNI[Math.floorMod(realHost.hashCode(), DECOY_SNI.size)]
+
+    /** The name to actually put on the wire for [host]. */
+    private fun eligibleHost(host: String): String =
+        if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
 
     /**
      * Hosts that need the decoy SNI.
