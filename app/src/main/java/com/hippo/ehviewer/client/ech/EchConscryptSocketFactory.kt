@@ -90,7 +90,14 @@ class EchConscryptSocketFactory(
     override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
         val peer = runCatching { s.inetAddress }.getOrNull()
 
-        if (peer != null && CloudflareRanges.isCloudflare(peer)) {
+        // ECH is for the e-hentai family only.
+        //
+        // Being behind Cloudflare is not sufficient: ex.4545810.xyz (the proxy
+        // endpoint) and the DoH hosts also resolve into Cloudflare ranges, and
+        // putting ECH in front of them interferes with vhost routing that already
+        // works over plain TLS. Only e-hentai.org / exhentai.org are actually
+        // reset on a plain ClientHello, so only they take the ECH path.
+        if (peer != null && CloudflareRanges.isCloudflare(peer) && needsEch(host)) {
             val sslSocket = delegate.createSocket(s, host, port, autoClose) as SSLSocket
             applyEch(sslSocket)
             return sslSocket
@@ -176,13 +183,19 @@ class EchConscryptSocketFactory(
     /** The name to actually put on the wire for [host]. */
     private fun eligibleHost(host: String): String = if (host.isNotEmpty() && needsCamouflage(host)) decoyFor(host) else host
 
+    /** Hosts reached over ECH; the ones a plain ClientHello cannot reach. */
+    private fun needsEch(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "e-hentai.org" || h.endsWith(".e-hentai.org") ||
+            h == "exhentai.org" || h.endsWith(".exhentai.org")
+    }
+
     /**
      * Hosts that need the decoy SNI.
      *
      * ehgt.org carries every thumbnail and is reset on a plain ClientHello. The
      * GitHub raw host is the tag-translation source and is similarly unstable.
-     * The e-hentai family is deliberately absent: it is Cloudflare-hosted and is
-     * served over ECH, which hides the name far better than a decoy does.
+     * The e-hentai family is deliberately absent: it takes the ECH path above.
      */
     private fun needsCamouflage(host: String): Boolean {
         val h = host.lowercase()
