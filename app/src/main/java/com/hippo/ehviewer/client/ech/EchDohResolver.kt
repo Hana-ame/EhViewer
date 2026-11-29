@@ -263,7 +263,7 @@ class EchDohResolver(
          * so a 20x slower resolver at the front cost over a second per cold start
          * for nothing.
          */
-        const val DEFAULT_PRIMARY = "https://doh.pub/dns-query"
+        const val DEFAULT_PRIMARY = "https://4545810.xyz/doh"
 
         /**
          * Remaining resolvers, tried in order when the primary fails.
@@ -275,11 +275,7 @@ class EchDohResolver(
          * (62.112.8.152 / 185.132.132.79 / 185.132.132.76). For e-hentai.org only
          * the first two are trustworthy -- see POISONING_RESOLVERS.
          */
-        val DEFAULT_FALLBACKS = listOf(
-            "https://4545810.xyz/doh",
-            "https://dns.alidns.com/resolve",
-            "https://223.5.5.5/resolve",
-        )
+        val DEFAULT_FALLBACKS: List<String> = emptyList()
 
         /**
          * Resolvers that returned addresses outside Cloudflare's ranges for
