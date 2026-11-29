@@ -271,13 +271,9 @@ class EhApplication :
          * trust manager OkHttp uses for this client.
          */
         private val handshakeCertificates by lazy {
-            val cf = CertificateFactory.getInstance("X.509")
-            val cert = application.resources.openRawResource(R.raw.isrgrootx1).use {
-                cf.generateCertificates(it).first() as X509Certificate
-            }
             HandshakeCertificates.Builder()
                 .addPlatformTrustedCertificates()
-                .addTrustedCertificate(cert)
+                .addTrustedCertificate(bundledRoot)
                 .build()
         }
 
@@ -288,10 +284,21 @@ class EhApplication :
          * Null when Conscrypt cannot be installed, in which case the app falls
          * back to the platform TLS stack -- connectivity degrades, nothing crashes.
          */
+        /** The extra root the app bundles, needed when building the TLS factory. */
+        private val bundledRoot by lazy {
+            val cf = CertificateFactory.getInstance("X.509")
+            application.resources.openRawResource(R.raw.isrgrootx1).use {
+                cf.generateCertificates(it).first() as X509Certificate
+            }
+        }
+
         private val echSocketFactory by lazy {
+            // The factory builds Conscrypt's own trust manager (a foreign one is
+            // rejected at handshake time) and merges the bundled root into it, so
+            // trust matches what HandshakeCertificates would give OkHttp.
             EchConscryptSocketFactory.createOrNull(
                 echDohResolver,
-                handshakeCertificates.trustManager,
+                listOf(bundledRoot),
             )
         }
 

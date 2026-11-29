@@ -23,6 +23,7 @@ import java.net.InetAddress
 import java.net.Socket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import org.conscrypt.Conscrypt
 
@@ -196,18 +197,104 @@ class EchConscryptSocketFactory(
          */
         fun createOrNull(
             resolver: EchDohResolver,
-            trustManager: X509TrustManager,
+            extraRoots: List<java.security.cert.X509Certificate> = emptyList(),
         ): EchConscryptSocketFactory? = runCatching {
             val provider = Conscrypt.newProvider()
+
+            // The context MUST be initialised with Conscrypt's own trust manager,
+            // not the platform one.
+            //
+            // Measured: a Conscrypt SSLContext given the platform
+            // X509ExtendedTrustManager (sun.security.ssl.X509TrustManagerImpl,
+            // which is what HandshakeCertificates.trustManager returns) fails the
+            // handshake outright with "Unknown authType: GENERIC" -- the platform
+            // implementation rejects the authType Conscrypt passes. With
+            // Conscrypt's own TrustManagerImpl the same connection succeeds.
+            //
+            // Chain validation is equivalent: Conscrypt's TrustManagerImpl uses
+            // the platform roots, and the extra root the app bundles is added on
+            // top so trust is the same as the plain-TLS path.
+            val tmf = javax.net.ssl.TrustManagerFactory.getInstance("X509", provider)
+            tmf.init(null as java.security.KeyStore?)
+            val conscryptTm = tmf.trustManagers
+                .filterIsInstance<X509TrustManager>()
+                .firstOrNull()
+                ?: return@runCatching null
+
+            if (extraRoots.isEmpty()) {
+                val context = javax.net.ssl.SSLContext.getInstance("TLS", provider)
+                context.init(null, arrayOf<TrustManager>(conscryptTm), null)
+                return@runCatching EchConscryptSocketFactory(context.socketFactory, resolver)
+            }
+
+            // Merge the bundled root into Conscrypt's accepted issuers so trust
+            // matches HandshakeCertificates without handing Conscrypt a foreign
+            // trust manager.
+            val merged = MergedTrustManager(conscryptTm, extraRoots)
             val context = javax.net.ssl.SSLContext.getInstance("TLS", provider)
-            // Use the same trust manager OkHttp uses, so chain validation is
-            // identical to the plain-TLS path (including the bundled root).
-            context.init(null, arrayOf(trustManager), null)
+            context.init(null, arrayOf<TrustManager>(merged), null)
             EchConscryptSocketFactory(context.socketFactory, resolver)
         }.onFailure {
             Log.w(TAG, "Conscrypt could not be initialised", it)
         }.getOrNull()
     }
+}
+
+/**
+ * Trust manager that validates with Conscrypt's implementation but also accepts
+ * the extra root the app bundles.
+ *
+ * Exists because Conscrypt's SSLContext cannot be handed a foreign trust manager
+ * (the platform one rejects Conscrypt's authType), yet trust must still match the
+ * plain-TLS path that includes the bundled isrgrootx1 root. The extra roots are
+ * exposed through getAcceptedIssuers and a chain that fails primary validation is
+ * retried against a store built from just those roots.
+ */
+private class MergedTrustManager(
+    private val delegate: X509TrustManager,
+    extraRoots: List<java.security.cert.X509Certificate>,
+) : X509TrustManager {
+
+    private val extraRoots = extraRoots.toList()
+
+    private val extraStore: java.security.KeyStore? = runCatching {
+        java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType()).apply {
+            load(null, null)
+            this@MergedTrustManager.extraRoots.forEachIndexed { i, cert ->
+                setCertificateEntry("extra-$i", cert)
+            }
+        }
+    }.getOrNull()
+
+    private val extraTm: X509TrustManager? = runCatching {
+        extraStore?.let {
+            javax.net.ssl.TrustManagerFactory.getInstance(
+                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm(),
+            ).apply { init(it) }.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
+        }
+    }.getOrNull()
+
+    override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
+        delegate.checkClientTrusted(chain, authType)
+    }
+
+    override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
+        try {
+            delegate.checkServerTrusted(chain, authType)
+        } catch (primary: java.security.cert.CertificateException) {
+            // The bundled root may be the only anchor for this chain.
+            val fallback = extraTm ?: throw primary
+            try {
+                fallback.checkServerTrusted(chain, authType)
+            } catch (_: java.security.cert.CertificateException) {
+                throw primary
+            }
+        }
+    }
+
+    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> =
+        delegate.acceptedIssuers + extraRoots
+
 }
 
 /**
