@@ -36,13 +36,13 @@ import coil3.network.okhttp.asNetworkClient
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.util.DebugLogger
-import com.hippo.ehviewer.client.ech.EchConscryptSocketFactory
-import com.hippo.ehviewer.client.ech.EchDohResolver
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.client.EndpointUpdater
 import com.hippo.ehviewer.client.data.GalleryDetail
+import com.hippo.ehviewer.client.ech.EchConscryptSocketFactory
+import com.hippo.ehviewer.client.ech.EchDohResolver
 import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB

@@ -75,8 +75,7 @@ class EchConscryptSocketFactory(
         return EchFragmentingSocket(sslSocket, autoClose)
     }
 
-    override fun createSocket(host: String, port: Int): Socket =
-        wrapConnected(delegate.createSocket(host, port) as SSLSocket)
+    override fun createSocket(host: String, port: Int): Socket = wrapConnected(delegate.createSocket(host, port) as SSLSocket)
 
     override fun createSocket(
         host: String,
@@ -85,8 +84,7 @@ class EchConscryptSocketFactory(
         localPort: Int,
     ): Socket = wrapConnected(delegate.createSocket(host, port, localHost, localPort) as SSLSocket)
 
-    override fun createSocket(host: InetAddress, port: Int): Socket =
-        wrapConnected(delegate.createSocket(host, port) as SSLSocket)
+    override fun createSocket(host: InetAddress, port: Int): Socket = wrapConnected(delegate.createSocket(host, port) as SSLSocket)
 
     override fun createSocket(
         address: InetAddress,
