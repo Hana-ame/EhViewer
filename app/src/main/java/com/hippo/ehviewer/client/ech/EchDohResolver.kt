@@ -143,7 +143,12 @@ class EchDohResolver(
         var found: ByteArray? = null
         for (i in 0 until answers.length()) {
             val data = answers.optJSONObject(i)?.optString("data") ?: continue
-            // SvcParam values appear as ech=<base64> inside the RR data.
+            // SvcParam values appear as ech=<base64> inside the RR data, but
+            // resolvers disagree on quoting: 4545810.xyz emits ech=AEX+..., while
+            // dns.alidns.com and 223.5.5.5 emit ech="AEX+...". The original
+            // pattern only matched the unquoted form, so ECH silently stopped
+            // working the moment the primary resolver was unreachable and
+            // dohQuery fell through to a fallback. The quote is optional here.
             val match = ECH_PARAM.find(data) ?: continue
             found = base64Decode(match.groupValues[1])
             if (found != null) break
@@ -154,7 +159,18 @@ class EchDohResolver(
     }
 
     private fun dohQuery(name: String, type: String): JSONObject? {
-        for (endpoint in listOf(primaryUrl) + fallbacks) {
+        // doh.pub answers A/AAAA but rejects type=HTTPS with
+        // {"code":"UrlParameterError"}, so on the ECH path it can only cost one
+        // wasted round trip before the loop falls through to the next resolver.
+        // Measured 2026-11-29: 4545810.xyz, dns.alidns.com and 223.5.5.5 all
+        // return Status 0 carrying an ech= SvcParam; doh.pub does not. Keeping it
+        // in the A/AAAA path is still fine, since there its answer is real.
+        val endpoints = if (type == "HTTPS") {
+            listOf(primaryUrl) + fallbacks.filterNot { it.host == "doh.pub" }
+        } else {
+            listOf(primaryUrl) + fallbacks
+        }
+        for (endpoint in endpoints) {
             val url = endpoint.newBuilder()
                 .addQueryParameter("name", name)
                 .addQueryParameter("type", type)
@@ -224,6 +240,6 @@ class EchDohResolver(
 
         private const val TTL_MS = 5 * 60 * 1000L
 
-        private val ECH_PARAM = Regex("ech=([A-Za-z0-9+/=]+)")
+        private val ECH_PARAM = Regex("ech=\"?([A-Za-z0-9+/=]+)")
     }
 }
