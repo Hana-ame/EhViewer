@@ -169,6 +169,12 @@ dependencies {
     implementation(libs.material)
 
     // https://square.github.io/okhttp/changelogs/changelog/
+    // Encrypted Client Hello with no Go runtime and no JNI: Conscrypt 2.7.0+
+    // exposes Conscrypt.setEchConfigList(SSLSocket, byte[]), backed by
+    // BoringSSL's SSL_set1_ech_config_list. Its native libs are already 16 KB
+    // page aligned (verified on the 2.9.0 AAR: LOAD align 0x4000 for
+    // arm64-v8a/armeabi-v7a/x86_64).
+    implementation(libs.conscrypt.android)
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp.coroutines)
     implementation(libs.okhttp.tls)

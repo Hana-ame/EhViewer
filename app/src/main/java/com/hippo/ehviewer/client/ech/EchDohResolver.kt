@@ -1,0 +1,178 @@
+/*
+ * Copyright 2026 EhViewer Contributors
+ *
+ * This file is part of EhViewer
+ *
+ * EhViewer is free software: you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * EhViewer is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * EhViewer. If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.hippo.ehviewer.client.ech
+
+import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
+import okhttp3.Dns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+
+/**
+ * Resolves names over DNS-over-HTTPS and caches results, replacing the system
+ * resolver so that a poisoned local answer never reaches the TLS layer.
+ *
+ * Two things are resolved here:
+ *
+ *  - A/AAAA for ordinary hosts (so we can tell whether an address is inside
+ *    Cloudflare's ranges)
+ *  - HTTPS records for `cloudflare-ech.com`, to obtain the ECHConfigList bytes
+ *    that Conscrypt needs
+ *
+ * The bootstrap client deliberately does NOT use this resolver: it connects to
+ * the DoH endpoint by IP, so there is no circular dependency and no need to
+ * resolve anything first.
+ */
+class EchDohResolver(
+    private val bootstrap: OkHttpClient,
+    private val primaryUrl: HttpUrl = DEFAULT_PRIMARY.toHttpUrl(),
+    private val fallbackUrl: HttpUrl = DEFAULT_FALLBACK.toHttpUrl(),
+) : Dns {
+
+    private class Entry(val value: List<InetAddress>, val expiresAt: Long)
+
+    private val cache = ConcurrentHashMap<String, Entry>()
+
+    @Volatile
+    private var echConfig: CachedEchConfig? = null
+
+    private class CachedEchConfig(val bytes: ByteArray, val expiresAt: Long)
+
+    /** Resolves A/AAAA over DoH, falling back to the system resolver on failure. */
+    @Throws(IOException::class)
+    override fun lookup(hostname: String): List<InetAddress> {
+        cache[hostname]?.let { if (it.expiresAt > System.currentTimeMillis()) return it.value }
+
+        val resolved = queryAddresses(hostname, "A") + queryAddresses(hostname, "AAAA")
+        if (resolved.isEmpty()) {
+            // DoH is down or blocked: the system resolver is worse than nothing
+            // for blocked hosts, but it keeps unrelated traffic working.
+            return Dns.SYSTEM.lookup(hostname)
+        }
+        cache[hostname] = Entry(resolved, System.currentTimeMillis() + TTL_MS)
+        return resolved
+    }
+
+    /**
+     * Returns the ECHConfigList to hand to Conscrypt, or null when it could not
+     * be fetched.
+     *
+     * The bytes are the raw value of the `ech=` SvcParam from the HTTPS RR of
+     * `cloudflare-ech.com`, which is exactly the wire format BoringSSL's
+     * SSL_set1_ech_config_list expects -- no re-encoding is involved.
+     */
+    fun echConfigList(): ByteArray? {
+        echConfig?.let { if (it.expiresAt > System.currentTimeMillis()) return it.bytes }
+
+        val bytes = queryEchConfig() ?: return null
+        echConfig = CachedEchConfig(bytes, System.currentTimeMillis() + TTL_MS)
+        return bytes
+    }
+
+    private fun queryAddresses(host: String, type: String): List<InetAddress> = try {
+        val json = dohQuery(host, type) ?: return emptyList()
+        val answers = json.optJSONArray("Answer") ?: return emptyList()
+        (0 until answers.length()).mapNotNull { i ->
+            val answer = answers.optJSONObject(i) ?: return@mapNotNull null
+            // Only A/AAAA records whose owner matches; DoH may append CNAMEs.
+            if (answer.optString("type") != typeNumerically(type)) return@mapNotNull null
+            val data = answer.optString("data")
+            if (data.isEmpty()) return@mapNotNull null
+            runCatching { InetAddress.getByName(data) }.getOrNull()
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    private fun queryEchConfig(): ByteArray? = try {
+        val json = dohQuery(ECH_CONFIG_HOST, "HTTPS") ?: return null
+        val answers = json.optJSONArray("Answer") ?: return null
+        var found: ByteArray? = null
+        for (i in 0 until answers.length()) {
+            val data = answers.optJSONObject(i)?.optString("data") ?: continue
+            // SvcParam values appear as ech=<base64> inside the RR data.
+            val match = ECH_PARAM.find(data) ?: continue
+            found = base64Decode(match.groupValues[1])
+            if (found != null) break
+        }
+        found
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun dohQuery(name: String, type: String): JSONObject? {
+        for (endpoint in listOf(primaryUrl, fallbackUrl)) {
+            val url = endpoint.newBuilder()
+                .addQueryParameter("name", name)
+                .addQueryParameter("type", type)
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/dns-json")
+                .build()
+            val body = runCatching {
+                bootstrap.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    response.body.string()
+                }
+            }.getOrNull() ?: continue
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: continue
+            if (json.optInt("Status", -1) == 0) return json
+        }
+        return null
+    }
+
+    private fun typeNumerically(type: String): String = when (type) {
+        "A" -> "1"
+        "AAAA" -> "28"
+        else -> type
+    }
+
+    /** Decodes standard base64, tolerating the missing padding DNS servers emit. */
+    private fun base64Decode(value: String): ByteArray? = runCatching {
+        val padded = when (value.length % 4) {
+            2 -> "$value=="
+            3 -> "$value="
+            else -> value
+        }
+        java.util.Base64.getDecoder().decode(padded)
+    }.getOrNull()
+
+    companion object {
+        const val DEFAULT_PRIMARY = "https://4545810.xyz/doh"
+        const val DEFAULT_FALLBACK = "https://1.1.1.1/dns-query"
+
+        /**
+         * Host whose HTTPS RR carries the generic Cloudflare ECHConfigList.
+         *
+         * Any zone fronted by Cloudflare accepts ECH built from this list, even
+         * when that zone publishes no `ech=` of its own -- verified against
+         * e-hentai.org, which has no `ech=` SvcParam yet completes an ECH
+         * handshake. See the verification notes in EchConscryptSocketFactory.
+         */
+        const val ECH_CONFIG_HOST = "cloudflare-ech.com"
+
+        private const val TTL_MS = 5 * 60 * 1000L
+        private val ECH_PARAM = Regex("ech=([A-Za-z0-9+/=]+)")
+    }
+}

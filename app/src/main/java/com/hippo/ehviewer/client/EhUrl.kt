@@ -40,7 +40,7 @@ object EhUrl {
      * `e-hentai.org` returns the real page there (200, text/html, via ECH),
      * so ranking falls back to the origin directly.
      *
-     * EchInterceptor/libech routes this host over blind ECH: it resolves into
+     * The ECH layer routes this host over blind ECH: it resolves into
      * Cloudflare ranges, so ECH succeeds even though e-hentai.org publishes no
      * `ech=` SvcParam.
      */

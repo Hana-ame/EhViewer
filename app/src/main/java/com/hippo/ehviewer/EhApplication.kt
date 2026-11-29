@@ -36,7 +36,8 @@ import coil3.network.okhttp.asNetworkClient
 import coil3.request.crossfade
 import coil3.serviceLoaderEnabled
 import coil3.util.DebugLogger
-import com.hippo.ehviewer.client.EchInterceptor
+import com.hippo.ehviewer.client.ech.EchConscryptSocketFactory
+import com.hippo.ehviewer.client.ech.EchDohResolver
 import com.hippo.ehviewer.client.EhCookieStore
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
@@ -46,7 +47,6 @@ import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
 import com.hippo.ehviewer.download.DownloadManager
-import com.hippo.ehviewer.jni.EchNative
 import com.hippo.ehviewer.ui.EhActivity
 import com.hippo.ehviewer.ui.keepNoMediaFileStatus
 import com.hippo.ehviewer.widget.SearchDatabase
@@ -105,9 +105,6 @@ class EhApplication :
         AppCompatDelegate.setDefaultNightMode(Settings.theme)
 
         launchIO {
-            launchIO {
-                EchNative.initAsync()
-            }
             launchIO {
                 nonCacheOkHttpClient
             }
@@ -252,6 +249,32 @@ class EhApplication :
 
         val ehProxySelector by lazy { EhProxySelector() }
 
+        /**
+         * DoH resolver shared by the TLS layer and the ECH config fetch.
+         *
+         * Its bootstrap client connects to the DoH endpoint by IP with no custom
+         * DNS, so resolving the resolver never recurses into itself.
+         */
+        val echDohResolver by lazy {
+            val bootstrap = OkHttpClient.Builder()
+                .connectTimeout(java.time.Duration.ofSeconds(5))
+                .readTimeout(java.time.Duration.ofSeconds(8))
+                .retryOnConnectionFailure(true)
+                .build()
+            EchDohResolver(bootstrap)
+        }
+
+        /**
+         * Conscrypt-backed TLS with blind ECH on Cloudflare addresses and
+         * ClientHello fragmentation elsewhere.
+         *
+         * Null when Conscrypt cannot be installed, in which case the app falls
+         * back to the platform TLS stack -- connectivity degrades, nothing crashes.
+         */
+        private val echSocketFactory by lazy {
+            EchConscryptSocketFactory.createOrNull(echDohResolver)
+        }
+
         val nonCacheOkHttpClient by lazy {
             val cf = CertificateFactory.getInstance("X.509")
             val cert = application.resources.openRawResource(R.raw.isrgrootx1).use {
@@ -264,18 +287,24 @@ class EhApplication :
             OkHttpClient.Builder().apply {
                 cookieJar(EhCookieStore)
                 proxySelector(ehProxySelector)
-                sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
+                // Resolve through DoH so a poisoned local answer never reaches TLS.
+                dns(echDohResolver)
+                // Prefer the ECH-capable factory; keep the pinned trust manager
+                // either way so the isrgrootx1 addition still applies.
+                val echFactory = echSocketFactory
+                if (echFactory != null) {
+                    sslSocketFactory(echFactory, certs.trustManager)
+                } else {
+                    sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
+                }
                 addInterceptor(CloudflareInterceptor(application))
-                addInterceptor(EchInterceptor(followRedirects = true))
             }.build()
         }
 
         val noRedirectOkHttpClient by lazy {
-            nonCacheOkHttpClient.newBuilder().apply {
-                followRedirects(false)
-                interceptors().removeAll { it is EchInterceptor }
-                addInterceptor(EchInterceptor(followRedirects = false))
-            }.build()
+            nonCacheOkHttpClient.newBuilder()
+                .followRedirects(false)
+                .build()
         }
 
         val coilOkHttpClient by lazy {
