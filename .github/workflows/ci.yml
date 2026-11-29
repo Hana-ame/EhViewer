@@ -36,7 +36,7 @@ jobs:
       # calling System.loadLibrary, this proves whether a startup crash has any
       # relationship to the native ECH path.
       - name: Skip libech download (diagnostic build)
-        run: echo "diagnostic build: libech.so intentionally omitted"
+        run: echo 'diagnostic build, libech.so intentionally omitted' 
 
       - name: Decode Keystore
         env:
