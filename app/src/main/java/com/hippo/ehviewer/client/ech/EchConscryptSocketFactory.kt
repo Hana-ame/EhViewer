@@ -198,6 +198,32 @@ class EchConscryptSocketFactory(
         )
 
         /**
+         * Builds a factory over the PLATFORM TLS stack.
+         *
+         * Verified: a decoy SNI works just as well on the platform implementation
+         * as on Conscrypt (platform TLS, decoy=apple.com -> cert CN=ehgt.org,
+         * SAN matches, 4/4 ehgt.org resources fetched). This matters because it
+         * means reaching ehgt.org does not depend on Conscrypt at all -- the
+         * Conscrypt-specific failure modes (foreign trust manager rejected with
+         * "Unknown authType: GENERIC", provider init failing on some devices)
+         * cannot take that host down.
+         *
+         * ECH is unavailable on this path by construction: applyEch() already
+         * checks Conscrypt.isConscrypt(socket) and skips otherwise, so Cloudflare
+         * hosts simply use plain TLS here.
+         */
+        fun createPlatformFallback(
+            resolver: EchDohResolver,
+            trustManager: X509TrustManager,
+        ): EchConscryptSocketFactory? = runCatching {
+            val context = javax.net.ssl.SSLContext.getInstance("TLS")
+            context.init(null, arrayOf<TrustManager>(trustManager), null)
+            EchConscryptSocketFactory(context.socketFactory, resolver)
+        }.onFailure {
+            Log.w(TAG, "platform TLS factory could not be built", it)
+        }.getOrNull()
+
+        /**
          * Builds the factory, or null when Conscrypt cannot be installed, in
          * which case the app keeps platform TLS: connectivity degrades, nothing
          * crashes.

@@ -285,11 +285,15 @@ class EhApplication :
         }
 
         /**
-         * Conscrypt-backed TLS: blind ECH on Cloudflare addresses, decoy-SNI
-         * camouflage elsewhere.
+         * TLS factory for the blocked hosts.
          *
-         * Null when Conscrypt cannot be installed, in which case the app falls
-         * back to the platform TLS stack -- connectivity degrades, nothing crashes.
+         * Tries Conscrypt first (it adds ECH, which is what makes e-hentai.org
+         * reachable). If Conscrypt cannot be installed it still returns a factory
+         * over the platform TLS stack, because SNI camouflage -- the thing that
+         * makes ehgt.org reachable -- works there too. Only ECH is lost.
+         *
+         * Returning null here would silently make every blocked host unreachable,
+         * so a platform-backed factory is strictly better than none.
          */
         private val echSocketFactory by lazy {
             // The factory builds Conscrypt's own trust manager (a foreign one is
@@ -298,7 +302,16 @@ class EhApplication :
             EchConscryptSocketFactory.createOrNull(
                 echDohResolver,
                 listOf(bundledRoot),
-            )
+            ) ?: EchConscryptSocketFactory.createPlatformFallback(
+                echDohResolver,
+                handshakeCertificates.trustManager,
+            ).also {
+                android.util.Log.w(
+                    "EhApplication",
+                    "Conscrypt unavailable: ECH disabled, but SNI camouflage still " +
+                        "active via platform TLS (ehgt.org remains reachable)",
+                )
+            }
         }
 
         val nonCacheOkHttpClient by lazy {
