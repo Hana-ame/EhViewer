@@ -64,7 +64,6 @@ jobs:
       # straight out of the APK, so a misaligned offset fails at load time.
       - name: Verify native libraries are 16 KB aligned
         run: |
-          set -euo pipefail
           python3 - <<'PY'
           import struct, sys, zipfile
 
@@ -78,6 +77,8 @@ jobs:
           checked = 0
 
           for apk in apks:
+              with open(apk, "rb") as f:
+                  blob = f.read()
               with zipfile.ZipFile(apk) as z:
                   for name in z.namelist():
                       if not name.endswith(".so"):
@@ -86,54 +87,56 @@ jobs:
                       if info.compress_type != zipfile.ZIP_STORED:
                           failures.append(f"{apk}!{name}: compressed, must be STORED")
                           continue
-                      # The local file header's extra field is what pads the data
-                      # out to the alignment, so the real offset has to be read
-                      # from that header, not from the central directory entry.
-                      with open(apk, "rb") as f:
-                          f.seek(info.header_offset)
-                          local = f.read(30)
-                          sig, _, _, method, _, _, _, _, _, fnlen, extralen = struct.unpack(
-                              "<IHHHHHIIIHH", local
+                      # The local file header's extra field supplies the padding
+                      # that produces the alignment, so the offset has to come
+                      # from that header. The central-directory offset points at
+                      # the header, not at the payload, and reports a false
+                      # misalignment if used directly.
+                      hdr = info.header_offset
+                      if blob[hdr:hdr + 4] != b"PK\x03\x04":
+                          failures.append(f"{apk}!{name}: bad local file header")
+                          continue
+                      fnlen, extralen = struct.unpack("<HH", blob[hdr + 26:hdr + 30])
+                      data_off = hdr + 30 + fnlen + extralen
+                      if data_off % 16384 != 0:
+                          failures.append(
+                              f"{apk}!{name}: data offset 0x{data_off:x} not 16 KB aligned"
                           )
-                          if sig != 0x04034B50:
-                              failures.append(f"{apk}!{name}: bad local header")
+                          continue
+                      if blob[data_off:data_off + 4] != ELF_MAGIC:
+                          failures.append(f"{apk}!{name}: no ELF magic at data offset")
+                          continue
+                      ehdr = blob[data_off:data_off + 64]
+                      if len(ehdr) < 64:
+                          failures.append(f"{apk}!{name}: truncated ELF header")
+                          continue
+                      phoff = struct.unpack("<Q", ehdr[32:40])[0]
+                      phentsize = struct.unpack("<H", ehdr[54:56])[0]
+                      phnum = struct.unpack("<H", ehdr[56:58])[0]
+                      if phentsize < 56 or phoff + phentsize * phnum > len(blob) - data_off:
+                          failures.append(f"{apk}!{name}: program headers out of bounds")
+                          continue
+                      loads = 0
+                      for k in range(phnum):
+                          base = data_off + phoff + k * phentsize
+                          phdr = blob[base:base + phentsize]
+                          if struct.unpack("<I", phdr[0:4])[0] != 1:  # PT_LOAD
                               continue
-                          data_off = info.header_offset + 30 + fnlen + extralen
-                          if data_off % 16384 != 0:
-                              failures.append(
-                                  f"{apk}!{name}: data offset 0x{data_off:x} not 16 KB aligned"
-                              )
-                          f.seek(data_off)
-                          if f.read(4) != ELF_MAGIC:
-                              failures.append(f"{apk}!{name}: no ELF magic at data offset")
-                              continue
-                          f.seek(data_off)
-                          ehdr = f.read(64)
-                          phoff = struct.unpack("<Q", ehdr[32:40])[0]
-                          phentsize = struct.unpack("<H", ehdr[54:56])[0]
-                          phnum = struct.unpack("<H", ehdr[56:58])[0]
-                          f.seek(data_off + phoff)
-                          loads = 0
-                          for _ in range(phnum):
-                              phdr = f.read(phentsize)
-                              if struct.unpack("<I", phdr[0:4])[0] != 1:  # PT_LOAD
-                                  continue
-                              loads += 1
-                              align = struct.unpack("<Q", phdr[48:56])[0]
-                              if align < 16384:
-                                  failures.append(
-                                      f"{apk}!{name}: PT_LOAD align 0x{align:x} < 16384"
-                                  )
-                          if loads == 0:
-                              failures.append(f"{apk}!{name}: no PT_LOAD segments")
-                          checked += 1
-                          print(f"  ok {apk.split('/')[-1]}!{name} (align 16 KB, {loads} PT_LOAD)")
+                          loads += 1
+                          align = struct.unpack("<Q", phdr[48:56])[0]
+                          if align < 16384:
+                              failures.append(f"{apk}!{name}: PT_LOAD align 0x{align:x} < 16384")
+                      if loads == 0:
+                          failures.append(f"{apk}!{name}: no PT_LOAD segments")
+                          continue
+                      checked += 1
+                      print(f"  ok {apk.split('/')[-1]}!{name} (16 KB aligned, {loads} PT_LOAD)")
 
-          print(f"\nchecked {checked} native libraries")
+          print(f"checked {checked} native libraries")
           if failures:
-              print("\nFAILED:")
-              for f in failures:
-                  print(f"  {f}")
+              print("FAILED:")
+              for item in failures:
+                  print(f"  {item}")
               sys.exit(1)
           PY
 
