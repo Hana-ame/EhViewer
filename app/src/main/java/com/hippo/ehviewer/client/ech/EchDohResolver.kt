@@ -78,8 +78,19 @@ class EchDohResolver(
         // 62.112.8.152 completes a handshake, the other two are reset. Keeping v6
         // as a last resort preserves genuinely v6-only hosts without slowing the
         // common path.
-        val v4 = queryAddresses(hostname, "A")
-        val resolved = if (v4.isNotEmpty()) v4 else queryAddresses(hostname, "AAAA")
+        val queried = queryAddresses(hostname, "A").ifEmpty { queryAddresses(hostname, "AAAA") }
+
+        // Seed addresses come first, resolved answers follow.
+        //
+        // The order is the whole mechanism: OkHttp walks the list in order and
+        // moves on when a connection fails, so putting a known-good address at the
+        // front means the common case never waits on a doomed attempt, and putting
+        // the DoH answers behind it means a host whose seed addresses have all
+        // gone away still connects using whatever DNS returns now. No probing is
+        // needed and no failure is cached, so a seed that comes back later is used
+        // again on the next lookup.
+        val resolved = sortSeedsFirst(hostname, queried)
+
         if (resolved.isEmpty()) {
             // DoH is down or blocked: the system resolver is worse than nothing
             // for blocked hosts, but it keeps unrelated traffic working.
@@ -87,6 +98,25 @@ class EchDohResolver(
         }
         cache[hostname] = Entry(resolved, System.currentTimeMillis() + TTL_MS)
         return resolved
+    }
+
+    /**
+     * Puts [SEED_ADDRESSES] for [hostname] ahead of [queried], keeping both sets
+     * in their original relative order.
+     *
+     * A seed is only prepended when DoH still lists it: if an address has been
+     * retired upstream, resurrecting it here would cost a failed connection on
+     * every lookup for no benefit. When DoH lists none of the seeds -- the case
+     * this exists for -- the queried answers are used unchanged.
+     */
+    private fun sortSeedsFirst(hostname: String, queried: List<InetAddress>): List<InetAddress> {
+        val seeds = SEED_ADDRESSES[hostname.lowercase().trimEnd('.')] ?: return queried
+        if (queried.isEmpty()) return emptyList()
+        val present = queried.toSet()
+        val seedsPresent = seeds.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+            .filter { it in present }
+        if (seedsPresent.isEmpty()) return queried
+        return seedsPresent + queried.filterNot { it in seedsPresent }
     }
 
     /**
@@ -237,6 +267,25 @@ class EchDohResolver(
          * handshake. See the verification notes in EchConscryptSocketFactory.
          */
         const val ECH_CONFIG_HOST = "cloudflare-ech.com"
+
+        /**
+         * Addresses tried before whatever DoH returns for a host.
+         *
+         * ehgt.org publishes three A records and only 62.112.8.152 completes a
+         * handshake here; the other two are reset on the plain and the camouflage
+         * path alike. Measured 2026-11-29 across all four resolvers this class
+         * uses, the working address came back last or second to last every time
+         * (positions 3, 3, 2, 3), so without a seed every cold connection paid for
+         * one or two reset attempts first. Pinning it first removes that.
+         *
+         * These are hints, not the only source: DoH answers are appended behind
+         * them, so if the address changes or dies the query result still carries
+         * the connection. The seed is dropped from the list as soon as DoH stops
+         * returning it, so a retired address cannot linger.
+         */
+        private val SEED_ADDRESSES = mapOf(
+            "ehgt.org" to listOf("62.112.8.152"),
+        )
 
         private const val TTL_MS = 5 * 60 * 1000L
 
