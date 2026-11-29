@@ -189,16 +189,28 @@ class EchDohResolver(
     }
 
     private fun dohQuery(name: String, type: String): JSONObject? {
-        // doh.pub answers A/AAAA but rejects type=HTTPS with
-        // {"code":"UrlParameterError"}, so on the ECH path it can only cost one
-        // wasted round trip before the loop falls through to the next resolver.
-        // Measured 2026-11-29: 4545810.xyz, dns.alidns.com and 223.5.5.5 all
-        // return Status 0 carrying an ech= SvcParam; doh.pub does not. Keeping it
-        // in the A/AAAA path is still fine, since there its answer is real.
-        val endpoints = if (type == "HTTPS") {
-            listOf(primaryUrl) + fallbacks.filterNot { it.host == "doh.pub" }
-        } else {
-            listOf(primaryUrl) + fallbacks
+        // Some resolvers cannot be trusted for every name, and a wrong A record
+        // does not just fail -- it silently disables ECH.
+        //
+        // Measured 2026-11-29, six queries each for e-hentai.org:
+        //   4545810.xyz        6/6 returned Cloudflare addresses (172.66.x)
+        //   doh.pub            6/6 returned Cloudflare addresses
+        //   dns.alidns.com     3/4, intermittently 69.63.184.14 (a Facebook address)
+        //   223.5.5.5          1/3, mostly 69.63.184.14
+        // 69.63.184.14 is outside every Cloudflare range, so isCloudflare() would
+        // be false and the host would take the decoy path instead of ECH -- the
+        // request then goes out with a decoy SNI to an address that does not serve
+        // the site at all.
+        //
+        // For ehgt.org all four agree on the same three addresses, so the fast
+        // resolvers stay in play there.
+        val endpoints = when {
+            // doh.pub answers A/AAAA but rejects type=HTTPS outright with
+            // {"code":"UrlParameterError"}, so it could only waste a round trip.
+            type == "HTTPS" -> listOf(primaryUrl) + fallbacks.filterNot { it.host == "doh.pub" }
+            name.endsWith("e-hentai.org") || name.endsWith("exhentai.org") ->
+                (listOf(primaryUrl) + fallbacks).filterNot { it.host in POISONING_RESOLVERS }
+            else -> listOf(primaryUrl) + fallbacks
         }
         for (endpoint in endpoints) {
             val url = endpoint.newBuilder()
@@ -240,23 +252,43 @@ class EchDohResolver(
     }.getOrNull()
 
     companion object {
-        const val DEFAULT_PRIMARY = "https://4545810.xyz/doh"
+        /**
+         * First resolver tried.
+         *
+         * This used to be 4545810.xyz/doh, which is this app's own proxy endpoint
+         * and answered correctly, but measured 2026-11-29 it took 0.67-3.5 s per
+         * query (0.84 s average) while doh.pub took 0.060-0.10 s (0.077 s average)
+         * and answered e-hentai.org correctly in all six trials, exactly as the
+         * primary did. Resolving is on the critical path of the first image load,
+         * so a 20x slower resolver at the front cost over a second per cold start
+         * for nothing.
+         */
+        const val DEFAULT_PRIMARY = "https://doh.pub/dns-query"
 
         /**
-         * Fallback resolvers, all verified reachable from these networks.
+         * Remaining resolvers, tried in order when the primary fails.
          *
-         * 1.1.1.1 was the original fallback but is unreachable here, so a primary
-         * failure would have left the app with no resolver at all. Measured on
-         * 2026-11-29: doh.pub, dns.alidns.com and 223.5.5.5 all answer 200, and
-         * all three return exactly the same A set for ehgt.org as the primary
-         * (62.112.8.152 / 185.132.132.79 / 185.132.132.76), so they are not
-         * serving poisoned answers for the host this exists to reach.
+         * 1.1.1.1 was the original fallback but is unreachable from these
+         * networks, so a primary failure would have left the app with no resolver
+         * at all. Measured 2026-11-29: 4545810.xyz, dns.alidns.com and 223.5.5.5
+         * all answer 200 and all return the same A set for ehgt.org
+         * (62.112.8.152 / 185.132.132.79 / 185.132.132.76). For e-hentai.org only
+         * the first two are trustworthy -- see POISONING_RESOLVERS.
          */
         val DEFAULT_FALLBACKS = listOf(
-            "https://doh.pub/dns-query",
+            "https://4545810.xyz/doh",
             "https://dns.alidns.com/resolve",
             "https://223.5.5.5/resolve",
         )
+
+        /**
+         * Resolvers that returned addresses outside Cloudflare's ranges for
+         * e-hentai.org in testing.
+         *
+         * They answer ehgt.org correctly, so they stay for that host; they are
+         * only excluded where a wrong answer would defeat the ECH decision.
+         */
+        private val POISONING_RESOLVERS = setOf("dns.alidns.com", "223.5.5.5")
 
         /**
          * Host whose HTTPS RR carries the generic Cloudflare ECHConfigList.
