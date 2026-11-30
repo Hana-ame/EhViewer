@@ -170,12 +170,11 @@ internal object EchHttpClient {
             .sslSocketFactory(socketFactory, tm)
             .dns(
                 object : Dns {
-                    override fun lookup(hostname: String): List<InetAddress> =
-                        if (isEchTargetHost(hostname)) {
-                            EchDoh.fetchA(hostname, useFallbackOnly = useFallbackIps)
-                        } else {
-                            Dns.SYSTEM.lookup(hostname)
-                        }
+                    override fun lookup(hostname: String): List<InetAddress> = if (isEchTargetHost(hostname)) {
+                        EchDoh.fetchA(hostname, useFallbackOnly = useFallbackIps)
+                    } else {
+                        Dns.SYSTEM.lookup(hostname)
+                    }
                 },
             )
             .cookieJar(CookieJar.NO_COOKIES)
