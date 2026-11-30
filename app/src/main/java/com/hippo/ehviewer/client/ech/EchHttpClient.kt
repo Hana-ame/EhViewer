@@ -55,8 +55,7 @@ import org.conscrypt.NetworkSecurityPolicy
 internal object EchHttpClient {
     private const val TAG = "EchHttpClient"
 
-    private fun isEchTargetHost(hostname: String?): Boolean =
-        hostname.equals(EhUrl.DOMAIN_E_OFFICIAL, ignoreCase = true)
+    private fun isEchTargetHost(hostname: String?): Boolean = hostname.equals(EhUrl.DOMAIN_E_OFFICIAL, true)
 
     @Volatile
     private var providerInstalled = false
@@ -87,11 +86,7 @@ internal object EchHttpClient {
     ) : X509TrustManager {
         private val policy = object : NetworkSecurityPolicy {
             override fun getDomainEncryptionMode(hostname: String): DomainEncryptionMode =
-                if (isEchTargetHost(hostname)) {
-                    DomainEncryptionMode.REQUIRED
-                } else {
-                    DomainEncryptionMode.DISABLED
-                }
+                if (isEchTargetHost(hostname)) DomainEncryptionMode.REQUIRED else DomainEncryptionMode.DISABLED
 
             override fun isCertificateTransparencyVerificationRequired(hostname: String): Boolean = false
         }
