@@ -92,7 +92,7 @@ internal object EchHttpClient {
 
             override fun getCertificateTransparencyVerificationReason(
                 hostname: String,
-            ): CertificateTransparencyVerificationReason = CertificateTransparencyVerificationReason.NONE
+            ): CertificateTransparencyVerificationReason = CertificateTransparencyVerificationReason.UNKNOWN
         }
 
         @Suppress("unused")
