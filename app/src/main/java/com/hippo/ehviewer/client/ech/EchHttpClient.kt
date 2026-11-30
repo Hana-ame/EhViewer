@@ -39,6 +39,7 @@ import okhttp3.Response
 import okhttp3.coroutines.executeAsync
 import org.conscrypt.Conscrypt
 import org.conscrypt.DomainEncryptionMode
+import org.conscrypt.metrics.CertificateTransparencyVerificationReason
 import org.conscrypt.NetworkSecurityPolicy
 
 /**
@@ -88,6 +89,10 @@ internal object EchHttpClient {
             override fun getDomainEncryptionMode(hostname: String): DomainEncryptionMode = if (isEchTargetHost(hostname)) DomainEncryptionMode.REQUIRED else DomainEncryptionMode.DISABLED
 
             override fun isCertificateTransparencyVerificationRequired(hostname: String): Boolean = false
+
+            override fun getCertificateTransparencyVerificationReason(
+                hostname: String,
+            ): CertificateTransparencyVerificationReason = CertificateTransparencyVerificationReason.NONE
         }
 
         @Suppress("unused")
