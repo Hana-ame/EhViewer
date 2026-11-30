@@ -37,6 +37,7 @@ object GalleryListUrlParser {
         get() = arrayOf(
             EhUrl.DOMAIN_EX,
             EhUrl.DOMAIN_E,
+            EhUrl.DOMAIN_E_OFFICIAL,
             EhUrl.DOMAIN_LOFI,
             // Ranking URLs are built against the origin directly (the endpoint
             // 302s /toplist.php), so the parser must accept it too: otherwise

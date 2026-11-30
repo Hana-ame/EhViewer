@@ -201,10 +201,26 @@ object EhEngine {
     }
 
     suspend fun getGalleryList(url: String): GalleryListParser.Result {
-        val referer = EhUrl.referer
+        // Official e-hentai.org paths (/popular, /toplist.php) only exist on the
+        // origin host and are reset on a plain ClientHello, so they go out over
+        // ECH via the dedicated client. The proxy endpoint serves the rest.
+        val useOfficialEch = url.startsWith(EhUrl.HOST_E_OFFICIAL)
+        val referer = if (useOfficialEch) EhUrl.HOST_E_OFFICIAL else EhUrl.referer
         Log.d(TAG, url)
-        return EhRequestBuilder(url, referer).executeAndParsingWith(GalleryListParser::parse)
-            .apply { fillGalleryList(galleryInfoList, url, true) }
+        val result = if (useOfficialEch) {
+            val requestBuilder = EhRequestBuilder(url, referer)
+            EchHttpClient.executeWithEchFallback(requestBuilder.build()) { response ->
+                val body = response.body.string()
+                runCatching {
+                    GalleryListParser.parse(body)
+                }.onFailure {
+                    rethrowExactly(response.code, body, it)
+                }.getOrThrow()
+            }
+        } else {
+            EhRequestBuilder(url, referer).executeAndParsingWith(GalleryListParser::parse)
+        }
+        return result.apply { fillGalleryList(galleryInfoList, url, true) }
     }
 
     suspend fun fillGalleryListByApi(

@@ -26,7 +26,7 @@ object GalleryDetailUrlParser {
     private val URL_STRICT_PATTERN: Pattern
         // Compiled lazily so a runtime-changed proxy endpoint is picked up
         get() = Pattern.compile(
-            "(?:https?://(?:" + Regex.escape(EhUrl.DOMAIN_EX) + "|" + Regex.escape(EhUrl.DOMAIN_E) + "|" + Regex.escape(EhUrl.DOMAIN_LOFI) + "))?/(?:g|mpv)/(\\d+)/([0-9a-f]{10})",
+            "(?:https?://(?:" + Regex.escape(EhUrl.DOMAIN_EX) + "|" + Regex.escape(EhUrl.DOMAIN_E) + "|" + Regex.escape(EhUrl.DOMAIN_E_OFFICIAL) + "|" + Regex.escape(EhUrl.DOMAIN_LOFI) + "))?/(?:g|mpv)/(\\d+)/([0-9a-f]{10})",
         )
     private val URL_PATTERN = Pattern.compile("(\\d+)/([0-9a-f]{10})(?:[^0-9a-f]|$)")
 

@@ -28,6 +28,8 @@ object EhUrl {
     val DOMAIN_EX: String
         get() = Settings.proxyEndpoint
 
+    const val DOMAIN_E_OFFICIAL = "e-hentai.org"
+    const val HOST_E_OFFICIAL = "https://$DOMAIN_E_OFFICIAL/"
     const val DOMAIN_LOFI = "lofi.e-hentai.org"
 
     /**
@@ -72,10 +74,8 @@ object EhUrl {
         get() = HOST_E + "mytags"
     private val URL_MY_TAGS_EX: String
         get() = HOST_EX + "mytags"
-    private val URL_POPULAR_E: String
-        get() = HOST_E + "popular"
-    private val URL_POPULAR_EX: String
-        get() = HOST_EX + "popular"
+    private const val URL_POPULAR_E = HOST_E_OFFICIAL + "popular"
+    private const val URL_POPULAR_EX = HOST_E_OFFICIAL + "popular"
     private val URL_WATCHED_E: String
         get() = HOST_E + "watched"
     private val URL_WATCHED_EX: String
