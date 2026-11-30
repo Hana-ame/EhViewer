@@ -39,8 +39,8 @@ import okhttp3.Response
 import okhttp3.coroutines.executeAsync
 import org.conscrypt.Conscrypt
 import org.conscrypt.DomainEncryptionMode
-import org.conscrypt.metrics.CertificateTransparencyVerificationReason
 import org.conscrypt.NetworkSecurityPolicy
+import org.conscrypt.metrics.CertificateTransparencyVerificationReason
 
 /**
  * Dedicated Conscrypt 2.7.0 ECH OkHttpClient for official `e-hentai.org` endpoints
