@@ -85,8 +85,7 @@ internal object EchHttpClient {
         private val delegate: X509TrustManager,
     ) : X509TrustManager {
         private val policy = object : NetworkSecurityPolicy {
-            override fun getDomainEncryptionMode(hostname: String): DomainEncryptionMode =
-                if (isEchTargetHost(hostname)) DomainEncryptionMode.REQUIRED else DomainEncryptionMode.DISABLED
+            override fun getDomainEncryptionMode(hostname: String): DomainEncryptionMode = if (isEchTargetHost(hostname)) DomainEncryptionMode.REQUIRED else DomainEncryptionMode.DISABLED
 
             override fun isCertificateTransparencyVerificationRequired(hostname: String): Boolean = false
         }
@@ -94,11 +93,9 @@ internal object EchHttpClient {
         @Suppress("unused")
         fun getNetworkSecurityPolicy(): NetworkSecurityPolicy = policy
 
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
-            delegate.checkClientTrusted(chain, authType)
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = delegate.checkClientTrusted(chain, authType)
 
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) =
-            delegate.checkServerTrusted(chain, authType)
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = delegate.checkServerTrusted(chain, authType)
 
         override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
     }
@@ -111,11 +108,9 @@ internal object EchHttpClient {
 
         override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
-            delegate.createSocket(s, host, port, autoClose).applyEch(host)
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket = delegate.createSocket(s, host, port, autoClose).applyEch(host)
 
-        override fun createSocket(host: String, port: Int): Socket =
-            delegate.createSocket(host, port).applyEch(host)
+        override fun createSocket(host: String, port: Int): Socket = delegate.createSocket(host, port).applyEch(host)
 
         override fun createSocket(
             host: String,
@@ -124,8 +119,7 @@ internal object EchHttpClient {
             localPort: Int,
         ): Socket = delegate.createSocket(host, port, localHost, localPort).applyEch(host)
 
-        override fun createSocket(host: InetAddress, port: Int): Socket =
-            delegate.createSocket(host, port)
+        override fun createSocket(host: InetAddress, port: Int): Socket = delegate.createSocket(host, port)
 
         override fun createSocket(
             address: InetAddress,
