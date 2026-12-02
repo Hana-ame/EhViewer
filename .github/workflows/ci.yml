@@ -7,13 +7,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  # Pinned release tag from https://github.com/Hana-ame/ech-proxy/releases.
-  # Pinned rather than 'latest' on purpose: v3.8.0/v3.8.1 shipped 4 KB-aligned
-  # .so files that install but crash at launch on targetSdk >= 35, and a floating
-  # 'latest' would have silently produced a crashing APK without any repo change.
-  ECH_PROXY_RELEASE: v3.8.2
-
 jobs:
   linux:
     name: Build
@@ -31,20 +24,52 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # This variant implements ECH in-process with Conscrypt, so there is no
-      # Go c-shared library to download and no JNI bridge to build.
-      - name: Skip libech download (Conscrypt variant)
-        run: echo 'conscrypt variant, no native ech library needed'
-
       - name: Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 secret is required" >&2
+            exit 1
+          fi
           mkdir -p app/keystore
           echo "$KEYSTORE_BASE64" | base64 -d > app/keystore/androidkey.jks
 
       - name: Spotless Check
         run: ./gradlew spotlessCheck
+
+      - name: Verify ECH & ehgt.org routing invariants
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path("app/src/main/java/com/hippo/ehviewer")
+          resolver = (root / "client/ech/EchDohResolver.kt").read_text()
+          factory = (root / "client/ech/EchConscryptSocketFactory.kt").read_text()
+          interceptor = (root / "client/ech/EchFallbackInterceptor.kt").read_text()
+          ech_client = (root / "client/ech/EchHttpClient.kt").read_text()
+          app_kt = (root / "EhApplication.kt").read_text()
+
+          checks = [
+              ("isEchHost routes e-hentai.org", '"e-hentai.org"' in resolver and "isEchHost" in resolver),
+              ("isEhgtHost routes ehgt.org", '"ehgt.org"' in resolver and "isEhgtHost" in resolver),
+              ("ehgt.org pinned IP present", "62.112.8.152" in resolver),
+              ("Cloudflare IP range check enforced", "CloudflareRanges.isCloudflare" in resolver),
+              ("DoH uses 4545810.xyz with system DNS fallback", "https://4545810.xyz/doh" in resolver and "Dns.SYSTEM.lookup" in resolver),
+              ("SNI decoy rotation implemented", "rotateDecoy" in factory and "rotateDecoy" in interceptor),
+              ("ECH retry config adoption present", "extractEchRetryConfigs" in interceptor and "extractEchRetryConfigs" in ech_client),
+              ("EchHttpClient uses Conscrypt factory", "EchConscryptSocketFactory.createOrNull" in ech_client),
+              ("EhApplication wires EchFallbackInterceptor", "EchFallbackInterceptor" in app_kt),
+              ("Obsolete EchDoh.kt removed", not (root / "client/ech/EchDoh.kt").exists()),
+          ]
+
+          failed = [name for name, ok in checks if not ok]
+          for name, ok in checks:
+              print(f"  {'ok' if ok else 'FAIL'} {name}")
+          if failed:
+              sys.exit(1)
+          PY
 
       - name: Gradle Build
         env:
@@ -53,11 +78,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
-      # Blocking the build here rather than after the fact: v3.8.0/v3.8.1 of the
-      # old libech shipped 4 KB-aligned .so files and every one of those APKs
-      # installed fine and crashed at launch on targetSdk >= 35. Nothing in CI
-      # looked at the binaries, so the breakage reached a device first.
-      #
       # targetSdk is 36, which is past the Android 15 requirement that bundled
       # native libraries be 16 KB-aligned (both the ZIP data offset and every
       # PT_LOAD segment). extractNativeLibs=false means the loader mmaps these
@@ -76,9 +96,6 @@ jobs:
           failures = []
           checked = 0
 
-          # Android 15's 16 KB page requirement applies to 64-bit ABIs only;
-          # 32-bit Android uses 4 KB pages. Requiring 0x4000 from armeabi-v7a
-          # would reject the upstream CMake output, which is correctly 0x1000.
           REQUIRED_ALIGN = {"arm64-v8a": 16384, "x86_64": 16384, "armeabi-v7a": 4096}
 
 
@@ -97,9 +114,6 @@ jobs:
                   pt_load_align_off = 48
                   pt_load_align_fmt = "<Q"
               elif elf_class == 1:
-                  # armeabi-v7a ships ELF32, whose header fields sit at different
-                  # offsets. Reading it as ELF64 lands the program header table
-                  # past the end of the file and rejects a perfectly good build.
                   if len(blob) < 52:
                       raise ValueError("truncated ELF32 header")
                   phoff = struct.unpack("<I", blob[28:32])[0]
@@ -136,9 +150,6 @@ jobs:
                       if info.compress_type != zipfile.ZIP_STORED:
                           failures.append(f"{apk}!{name}: compressed, must be STORED")
                           continue
-                      # Padding that produces the alignment lives in the local
-                      # file header's extra field, so derive the payload offset
-                      # from that header rather than the central directory entry.
                       hdr = info.header_offset
                       if blob[hdr:hdr + 4] != b"PK\x03\x04":
                           failures.append(f"{apk}!{name}: bad local file header")
@@ -163,9 +174,6 @@ jobs:
                       if not aligns:
                           failures.append(f"{apk}!{name}: no PT_LOAD segments")
                           continue
-                      # The ZIP payload offset must be aligned to the same boundary
-                      # in every case; only the in-library PT_LOAD requirement is
-                      # architecture-dependent.
                       bad = [a for a in aligns if a < required]
                       if bad:
                           failures.append(
@@ -199,9 +207,6 @@ jobs:
           SO=lib/arm64-v8a/libconscrypt_jni.so
           missing=0
           for sym in SSL_set1_ech_config_list SSL_get0_ech_name_override SSL_ech_accepted; do
-            # -W is required: without it readelf truncates long symbol names to
-            # ledger[...], so a grep for the full name never matches and every
-            # ECH symbol looks absent.
             if readelf --dyn-syms -W "$SO" | grep -q " $sym$"; then
               echo "  ok $sym"
             else

@@ -43,6 +43,7 @@ import com.hippo.ehviewer.client.EndpointUpdater
 import com.hippo.ehviewer.client.data.GalleryDetail
 import com.hippo.ehviewer.client.ech.EchConscryptSocketFactory
 import com.hippo.ehviewer.client.ech.EchDohResolver
+import com.hippo.ehviewer.client.ech.EchFallbackInterceptor
 import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
@@ -60,8 +61,10 @@ import com.hippo.yorozuya.IntIdGenerator
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.time.Duration
 import kotlinx.coroutines.DelicateCoroutinesApi
 import okhttp3.Cache
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okio.FileSystem
@@ -250,15 +253,16 @@ class EhApplication :
         val ehProxySelector by lazy { EhProxySelector() }
 
         /**
-         * DoH resolver shared by the TLS layer and the ECH config fetch.
+         * Unified DoH + ECHConfigList resolver shared by all clients.
          *
-         * Its bootstrap client connects to the DoH endpoint by IP with no custom
-         * DNS, so resolving the resolver never recurses into itself.
+         * Its bootstrap client resolves domestic DoH hosts by IP directly so
+         * DoH queries never recurse into [echDohResolver] or depend on poisoned DNS.
          */
         val echDohResolver by lazy {
             val bootstrap = OkHttpClient.Builder()
-                .connectTimeout(java.time.Duration.ofSeconds(5))
-                .readTimeout(java.time.Duration.ofSeconds(8))
+                .connectTimeout(Duration.ofSeconds(5))
+                .readTimeout(Duration.ofSeconds(8))
+                .callTimeout(Duration.ofSeconds(10))
                 .retryOnConnectionFailure(true)
                 .build()
             EchDohResolver(bootstrap)
@@ -272,12 +276,12 @@ class EhApplication :
         private val handshakeCertificates by lazy {
             HandshakeCertificates.Builder()
                 .addPlatformTrustedCertificates()
-                .addTrustedCertificate(bundledRoot)
+                .addTrustedCertificate(bundledRootCertificate)
                 .build()
         }
 
         /** The extra root the app bundles, needed when building the TLS factory. */
-        private val bundledRoot by lazy {
+        val bundledRootCertificate: X509Certificate by lazy {
             val cf = CertificateFactory.getInstance("X.509")
             application.resources.openRawResource(R.raw.isrgrootx1).use {
                 cf.generateCertificates(it).first() as X509Certificate
@@ -287,31 +291,41 @@ class EhApplication :
         /**
          * TLS factory for the blocked hosts.
          *
-         * Tries Conscrypt first (it adds ECH, which is what makes e-hentai.org
-         * reachable). If Conscrypt cannot be installed it still returns a factory
-         * over the platform TLS stack, because SNI camouflage -- the thing that
-         * makes ehgt.org reachable -- works there too. Only ECH is lost.
-         *
-         * Returning null here would silently make every blocked host unreachable,
-         * so a platform-backed factory is strictly better than none.
+         * Tries Conscrypt first (it adds ECH for `e-hentai.org` and SNI camouflage
+         * for `ehgt.org`). If Conscrypt cannot be installed it still returns a factory
+         * over the platform TLS stack so `ehgt.org` SNI camouflage keeps working.
          */
         private val echSocketFactory by lazy {
-            // The factory builds Conscrypt's own trust manager (a foreign one is
-            // rejected at handshake time) and merges the bundled root into it, so
-            // trust matches what HandshakeCertificates would give OkHttp.
             EchConscryptSocketFactory.createOrNull(
                 echDohResolver,
-                listOf(bundledRoot),
+                listOf(bundledRootCertificate),
             ) ?: EchConscryptSocketFactory.createPlatformFallback(
                 echDohResolver,
                 handshakeCertificates.trustManager,
             ).also {
-                android.util.Log.w(
-                    "EhApplication",
+                Log.w(
+                    TAG,
                     "Conscrypt unavailable: ECH disabled, but SNI camouflage still " +
                         "active via platform TLS (ehgt.org remains reachable)",
                 )
             }
+        }
+
+        /**
+         * Plain/proxy fallback client (standard platform TLS + EhProxySelector + system DNS)
+         * used as the last resort by [EchFallbackInterceptor] and [EchHttpClient] when the
+         * user is behind a working VPN or HTTP/SOCKS proxy.
+         */
+        val plainFallbackOkHttpClient by lazy {
+            val certs = handshakeCertificates
+            OkHttpClient.Builder()
+                .cookieJar(EhCookieStore)
+                .proxySelector(ehProxySelector)
+                .dns(Dns.SYSTEM)
+                .sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
+                .connectTimeout(Duration.ofSeconds(10))
+                .readTimeout(Duration.ofSeconds(15))
+                .build()
         }
 
         val nonCacheOkHttpClient by lazy {
@@ -319,19 +333,20 @@ class EhApplication :
             OkHttpClient.Builder().apply {
                 cookieJar(EhCookieStore)
                 proxySelector(ehProxySelector)
-                // Resolve through DoH so a poisoned local answer never reaches TLS.
                 dns(echDohResolver)
-                // Prefer the ECH-capable factory; keep the pinned trust manager
-                // either way so the isrgrootx1 addition still applies.
                 val echFactory = echSocketFactory
                 if (echFactory != null) {
-                    sslSocketFactory(echFactory, certs.trustManager)
+                    sslSocketFactory(echFactory, echFactory.trustManager)
+                    addInterceptor(
+                        EchFallbackInterceptor(
+                            resolver = echDohResolver,
+                            socketFactory = echFactory,
+                            plainFallbackClientProvider = { plainFallbackOkHttpClient },
+                        ),
+                    )
                 } else {
-                    // No Conscrypt means no ECH and no SNI camouflage, so the
-                    // blocked hosts become unreachable. Log it loudly: otherwise
-                    // the only symptom is images silently failing to load.
-                    android.util.Log.w(
-                        "EhApplication",
+                    Log.w(
+                        TAG,
                         "Conscrypt unavailable: ECH and SNI camouflage disabled; " +
                             "ehgt.org and e-hentai.org will be unreachable",
                     )

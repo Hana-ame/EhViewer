@@ -5,13 +5,6 @@ on:
     tags:
       - "*"
 
-env:
-  # Pinned release tag from https://github.com/Hana-ame/ech-proxy/releases.
-  # Pinned rather than 'latest' on purpose: v3.8.0/v3.8.1 shipped 4 KB-aligned
-  # .so files that install but crash at launch on targetSdk >= 35, and a floating
-  # 'latest' would have silently produced a crashing APK without any repo change.
-  ECH_PROXY_RELEASE: v3.8.2
-
 jobs:
   linux:
     name: Build
@@ -29,20 +22,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Download ech-proxy libech.so from Release
-        run: |
-          if [ "${ECH_PROXY_RELEASE}" = "latest" ]; then
-            BASE_URL="https://github.com/Hana-ame/ech-proxy/releases/latest/download"
-          else
-            BASE_URL="https://github.com/Hana-ame/ech-proxy/releases/download/${ECH_PROXY_RELEASE}"
-          fi
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            mkdir -p "app/src/main/jniLibs/${abi}"
-            curl -fsSL -o "app/src/main/jniLibs/${abi}/libech.so" \
-              "${BASE_URL}/libech-android-${abi}.so"
-            ls -lh "app/src/main/jniLibs/${abi}/libech.so"
-          done
-
       - name: Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -50,12 +29,121 @@ jobs:
           mkdir -p app/keystore
           echo "$KEYSTORE_BASE64" | base64 -d > app/keystore/androidkey.jks
 
+      - name: Spotless Check
+        run: ./gradlew spotlessCheck
+
       - name: Gradle Build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
+
+      - name: Verify native libraries are 16 KB aligned
+        run: |
+          python3 - <<'PY'
+          import struct, sys, zipfile
+
+          apks = [
+              "app/build/outputs/apk/release/app-arm64-v8a-release.apk",
+              "app/build/outputs/apk/release/app-armeabi-v7a-release.apk",
+              "app/build/outputs/apk/release/app-x86_64-release.apk",
+          ]
+          ELF_MAGIC = b"\x7fELF"
+          failures = []
+          checked = 0
+          REQUIRED_ALIGN = {"arm64-v8a": 16384, "x86_64": 16384, "armeabi-v7a": 4096}
+
+
+          def load_alignments(blob):
+              if blob[:4] != ELF_MAGIC:
+                  raise ValueError("no ELF magic")
+              elf_class = blob[4]
+              if elf_class == 2:
+                  if len(blob) < 64:
+                      raise ValueError("truncated ELF64 header")
+                  phoff = struct.unpack("<Q", blob[32:40])[0]
+                  phentsize = struct.unpack("<H", blob[54:56])[0]
+                  phnum = struct.unpack("<H", blob[56:58])[0]
+                  min_phentsize, pt_load_align_off, pt_load_align_fmt = 56, 48, "<Q"
+              elif elf_class == 1:
+                  if len(blob) < 52:
+                      raise ValueError("truncated ELF32 header")
+                  phoff = struct.unpack("<I", blob[28:32])[0]
+                  phentsize = struct.unpack("<H", blob[42:44])[0]
+                  phnum = struct.unpack("<H", blob[44:46])[0]
+                  min_phentsize, pt_load_align_off, pt_load_align_fmt = 32, 28, "<I"
+              else:
+                  raise ValueError(f"unknown ELF class {elf_class}")
+              if phentsize < min_phentsize or phoff + phentsize * phnum > len(blob):
+                  raise ValueError("invalid program headers")
+              aligns = []
+              for k in range(phnum):
+                  base = phoff + k * phentsize
+                  if struct.unpack("<I", blob[base:base + 4])[0] != 1:
+                      continue
+                  aligns.append(struct.unpack(pt_load_align_fmt, blob[base + pt_load_align_off:][:struct.calcsize(pt_load_align_fmt)])[0])
+              return elf_class, aligns
+
+
+          for apk in apks:
+              with open(apk, "rb") as fh:
+                  blob = fh.read()
+              with zipfile.ZipFile(apk) as z:
+                  for name in z.namelist():
+                      if not name.endswith(".so"):
+                          continue
+                      info = z.getinfo(name)
+                      if info.compress_type != zipfile.ZIP_STORED:
+                          failures.append(f"{apk}!{name}: compressed, must be STORED")
+                          continue
+                      hdr = info.header_offset
+                      fnlen, extralen = struct.unpack("<HH", blob[hdr + 26:hdr + 30])
+                      data_off = hdr + 30 + fnlen + extralen
+                      if data_off % 16384 != 0:
+                          failures.append(f"{apk}!{name}: data offset 0x{data_off:x} not 16 KB aligned")
+                          continue
+                      abi = name.split("/")[1] if name.count("/") >= 2 else ""
+                      required = REQUIRED_ALIGN.get(abi)
+                      if required is None:
+                          failures.append(f"{apk}!{name}: unknown ABI {abi!r}")
+                          continue
+                      try:
+                          _, aligns = load_alignments(blob[data_off:])
+                      except ValueError as e:
+                          failures.append(f"{apk}!{name}: {e}")
+                          continue
+                      bad = [a for a in aligns if a < required]
+                      if not aligns or bad:
+                          failures.append(f"{apk}!{name}: bad PT_LOAD align {bad}")
+                          continue
+                      checked += 1
+
+          print(f"checked {checked} native libraries")
+          if failures:
+              for item in failures:
+                  print(f"  {item}")
+              sys.exit(1)
+          PY
+
+      - name: Verify ECH support is present in Conscrypt
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/socheck && cd /tmp/socheck
+          unzip -o -q "$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-arm64-v8a-release.apk" "lib/arm64-v8a/libconscrypt_jni.so"
+          SO=lib/arm64-v8a/libconscrypt_jni.so
+          missing=0
+          for sym in SSL_set1_ech_config_list SSL_get0_ech_name_override SSL_ech_accepted; do
+            if readelf --dyn-syms -W "$SO" | grep -q " $sym$"; then
+              echo "  ok $sym"
+            else
+              echo "  MISSING $sym"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Rename Apks
         run: |
