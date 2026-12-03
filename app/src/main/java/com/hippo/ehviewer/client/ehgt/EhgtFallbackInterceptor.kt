@@ -44,8 +44,7 @@ private fun isEhgtHost(host: String): Boolean {
 
 /** Resolves ehgt.org to the pinned address only, so a failed attempt can fall through cleanly. */
 private object PinnedDns : Dns {
-    override fun lookup(hostname: String): List<InetAddress> =
-        if (isEhgtHost(hostname)) listOf(InetAddress.getByName(PINNED_IP)) else Dns.SYSTEM.lookup(hostname)
+    override fun lookup(hostname: String): List<InetAddress> = if (isEhgtHost(hostname)) listOf(InetAddress.getByName(PINNED_IP)) else Dns.SYSTEM.lookup(hostname)
 }
 
 /**
@@ -57,18 +56,15 @@ private class DecoySniSocketFactory(private val delegate: SSLSocketFactory) : SS
 
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-    override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
-        delegate.createSocket(s, decoy(host), port, autoClose)
+    override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket = delegate.createSocket(s, decoy(host), port, autoClose)
 
     override fun createSocket(host: String, port: Int): Socket = delegate.createSocket(decoy(host), port)
 
-    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-        delegate.createSocket(decoy(host), port, localHost, localPort)
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = delegate.createSocket(decoy(host), port, localHost, localPort)
 
     override fun createSocket(host: InetAddress, port: Int): Socket = delegate.createSocket(host, port)
 
-    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-        delegate.createSocket(address, port, localAddress, localPort)
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = delegate.createSocket(address, port, localAddress, localPort)
 
     private fun decoy(host: String): String = if (isEhgtHost(host)) DECOY_SNI else host
 }
