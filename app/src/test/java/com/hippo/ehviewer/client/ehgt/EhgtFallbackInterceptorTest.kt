@@ -203,7 +203,7 @@ class EhgtFallbackInterceptorTest {
             .build()
         try {
             val request = Request.Builder().url("https://ehgt.org/path/thumb.jpg").build()
-            assertEquals("user-proxy", client.newCall(request).execute().use { it.body!!.string() })
+            assertEquals("user-proxy", client.newCall(request).execute().use { it.body.string() })
             assertEquals(0, direct.requestCount)
             assertEquals(0, pinned.requestCount)
             assertEquals(0, proxy.requestCount)
@@ -231,7 +231,7 @@ class EhgtFallbackInterceptorTest {
     private fun executeWith(interceptor: EhgtFallbackInterceptor): String {
         val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
         val request = Request.Builder().url("https://ehgt.org/path/thumb.jpg").build()
-        return client.newCall(request).execute().use { it.body!!.string() }
+        return client.newCall(request).execute().use { it.body.string() }
     }
 
     private fun newInterceptor(
