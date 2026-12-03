@@ -361,12 +361,10 @@ class EhgtFallbackInterceptor internal constructor(
             proxy(Proxy.NO_PROXY)
         }
 
-        private fun buildDirectClient(baseClient: () -> OkHttpClient): OkHttpClient {
-            return cleanNoProxyBuilder(baseClient)
-                .connectTimeout(4, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
-        }
+        private fun buildDirectClient(baseClient: () -> OkHttpClient): OkHttpClient = cleanNoProxyBuilder(baseClient)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
 
         private fun buildPinnedClient(baseClient: () -> OkHttpClient, certificates: HandshakeCertificates): OkHttpClient {
             val sniFactory = DecoySniSocketFactory(certificates.sslSocketFactory())
@@ -378,8 +376,6 @@ class EhgtFallbackInterceptor internal constructor(
                 .build()
         }
 
-        private fun buildProxyClient(baseClient: () -> OkHttpClient): OkHttpClient {
-            return cleanNoProxyBuilder(baseClient).build()
-        }
+        private fun buildProxyClient(baseClient: () -> OkHttpClient): OkHttpClient = cleanNoProxyBuilder(baseClient).build()
     }
 }
