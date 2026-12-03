@@ -61,7 +61,7 @@ class EhgtFallbackInterceptorTest {
 
     @Test
     fun proxyRequestRewritesHostAndAddsProxyHostParameter() {
-        val interceptor = EhgtFallbackInterceptor(noProxyClient(), { 0L }, dummyClient(), dummyClient(), dummyClient())
+        val interceptor = EhgtFallbackInterceptor({ noProxyClient() }, { 0L }, dummyClient(), dummyClient(), dummyClient())
         val request = Request.Builder().url("https://ehgt.org/path/thumb.jpg?a=1").build()
         val proxy = interceptor.proxyRequest(request, "ehgt.org")
         assertEquals(PROXY_HOST, proxy.url.host)
@@ -125,7 +125,7 @@ class EhgtFallbackInterceptorTest {
             assertEquals(1, direct.requestCount)
             assertEquals(1, pinned.requestCount)
             assertEquals(1, proxy.requestCount)
-            assertEquals("ehgt.org", proxy.takeRequest().requestUrl.queryParameter("proxy_host"))
+            assertEquals("ehgt.org", proxy.takeRequest().requestUrl!!.queryParameter("proxy_host"))
         } finally {
             shutdownAll(direct, pinned, proxy)
         }
@@ -239,10 +239,10 @@ class EhgtFallbackInterceptorTest {
         pinned: MockWebServer,
         proxy: MockWebServer,
         clock: () -> Long = { 0L },
-    ): EhgtFallbackInterceptor = EhgtFallbackInterceptor(noProxyClient(), clock, clientTo(direct), clientTo(pinned), clientTo(proxy))
+    ): EhgtFallbackInterceptor = EhgtFallbackInterceptor({ noProxyClient() }, clock, clientTo(direct), clientTo(pinned), clientTo(proxy))
 
     private fun clientTo(server: MockWebServer): OkHttpClient {
-        val target = server.url("/").newBuilder()
+        val target = server.url("/")
         return OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val rewritten = chain.request().url.newBuilder()
