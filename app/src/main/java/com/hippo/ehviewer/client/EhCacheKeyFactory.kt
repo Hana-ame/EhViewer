@@ -17,7 +17,7 @@ package com.hippo.ehviewer.client
 
 import com.hippo.ehviewer.client.data.AbstractGalleryInfo
 
-const val THUMB_PROXY = "https://proxy.moonchan.xyz/"
+private const val THUMB_HOST = "ehgt.org"
 
 private val NormalPreviewKeyRegex = Regex("/(c[12m])/[^/]+/(\\d+-\\d+)")
 
@@ -40,11 +40,11 @@ val String.thumbUrl: String
             var host = afterProto.substringBefore("/")
             val path = afterProto.substringAfter("/", "")
             if (host == "s.exhentai.org") {
-                host = "ehgt.org"
+                host = THUMB_HOST
             }
-            return "${THUMB_PROXY}$path?proxy_host=$host"
+            return "https://$host/$path"
         }
-        return THUMB_PROXY + url.trimStart('/')
+        return "https://$THUMB_HOST/${url.trimStart('/')}"
     }
 
 val AbstractGalleryInfo.thumbUrl: String?
