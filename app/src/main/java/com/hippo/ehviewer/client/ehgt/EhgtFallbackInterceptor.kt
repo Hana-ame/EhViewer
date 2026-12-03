@@ -57,12 +57,10 @@ private fun isEhgtHost(host: String): Boolean {
     return normalized == "ehgt.org" || normalized.endsWith(".ehgt.org")
 }
 
-private fun isTerminalResponse(response: Response): Boolean =
-    response.isSuccessful || response.code == 304 || response.code == 404
+private fun isTerminalResponse(response: Response): Boolean = response.isSuccessful || response.code == 304 || response.code == 404
 
 private object PinnedDns : Dns {
-    override fun lookup(hostname: String): List<InetAddress> =
-        if (isEhgtHost(hostname)) listOf(InetAddress.getByName(PINNED_IP)) else Dns.SYSTEM.lookup(hostname)
+    override fun lookup(hostname: String): List<InetAddress> = if (isEhgtHost(hostname)) listOf(InetAddress.getByName(PINNED_IP)) else Dns.SYSTEM.lookup(hostname)
 }
 
 /**
@@ -74,28 +72,23 @@ private class DecoySniSocketFactory(private val delegate: SSLSocketFactory) : SS
     override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-    override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
-        maybeWrap(delegate.createSocket(s, decoy(host), port, autoClose), host)
+    override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket = maybeWrap(delegate.createSocket(s, decoy(host), port, autoClose), host)
 
-    override fun createSocket(host: String, port: Int): Socket =
-        maybeWrap(delegate.createSocket(decoy(host), port), host)
+    override fun createSocket(host: String, port: Int): Socket = maybeWrap(delegate.createSocket(decoy(host), port), host)
 
-    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-        maybeWrap(delegate.createSocket(decoy(host), port, localHost, localPort), host)
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = maybeWrap(delegate.createSocket(decoy(host), port, localHost, localPort), host)
 
     override fun createSocket(host: InetAddress, port: Int): Socket = delegate.createSocket(host, port)
 
-    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-        delegate.createSocket(address, port, localAddress, localPort)
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = delegate.createSocket(address, port, localAddress, localPort)
 
     private fun decoy(host: String): String = if (isEhgtHost(host)) DECOY_SNI else host
 
-    private fun maybeWrap(socket: Socket, originalHost: String): Socket =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && socket is SSLSocket && isEhgtHost(originalHost)) {
-            DecoySniSocket(socket, DECOY_SNI)
-        } else {
-            socket
-        }
+    private fun maybeWrap(socket: Socket, originalHost: String): Socket = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && socket is SSLSocket && isEhgtHost(originalHost)) {
+        DecoySniSocket(socket, DECOY_SNI)
+    } else {
+        socket
+    }
 }
 
 private class DecoySniSocket(
@@ -145,8 +138,7 @@ private class DecoySniSocket(
 
     override fun getSession(): SSLSession = inner.session
 
-    override fun getHandshakeSession(): SSLSession? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) inner.handshakeSession else null
+    override fun getHandshakeSession(): SSLSession? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) inner.handshakeSession else null
 
     override fun addHandshakeCompletedListener(l: HandshakeCompletedListener) = inner.addHandshakeCompletedListener(l)
 
