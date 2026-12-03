@@ -22,6 +22,7 @@ import android.util.Log
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhApplication
 import com.hippo.ehviewer.Settings
+import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,9 +50,12 @@ import org.json.JSONObject
 object StartupNotice {
     private const val TAG = "StartupNotice"
 
-    /** Raw URL of the notice file, served directly from the repository. */
-    private const val NOTICE_URL =
-        "https://raw.githubusercontent.com/Hana-ame/EhViewer/master/notification.json"
+    /** Notice file sources, tried in order until one returns the JSON. */
+    private val NOTICE_URLS = listOf(
+        "https://raw.githubusercontent.com/Hana-ame/EhViewer/master/notification.json",
+        "https://ghproxy.net/https://raw.githubusercontent.com/Hana-ame/EhViewer/master/notification.json",
+        "https://proxy.moonchan.xyz/Hana-ame/EhViewer/master/notification.json?proxy_host=raw.githubusercontent.com",
+    )
 
     /** Short timeouts: a missing notice must not delay startup. */
     private val client: OkHttpClient by lazy {
@@ -87,16 +91,23 @@ object StartupNotice {
     fun markSeen(id: String) = Settings.markStartupNoticeSeen(id)
 
     private fun download(): String {
-        val request = Request.Builder().url(NOTICE_URL).build()
-        return client.newCall(request).execute().use { response ->
-            // A missing file is the normal "no notice" state, not an error: 404
-            // means the repository simply does not carry one right now.
-            if (!response.isSuccessful) {
-                if (response.code != 404) Log.w(TAG, "notification.json returned ${response.code}")
-                throw IllegalStateException("HTTP ${response.code}")
+        var lastError: Throwable? = null
+        for (url in NOTICE_URLS) {
+            val request = Request.Builder().url(url).build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        return response.body.string()
+                    }
+                    // A 404 means this source has no notice right now; try the next one.
+                    if (response.code != 404) Log.w(TAG, "notification.json returned ${response.code} from $url")
+                    lastError = IllegalStateException("HTTP ${response.code} from $url")
+                }
+            } catch (e: IOException) {
+                lastError = e
             }
-            response.body.string()
         }
+        throw lastError ?: IOException("No notice URL available")
     }
 
     private fun parse(payload: String): Notice? {
