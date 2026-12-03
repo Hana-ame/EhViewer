@@ -47,19 +47,19 @@ import okhttp3.Response
 import okhttp3.tls.HandshakeCertificates
 
 private const val TAG = "EhgtFallback"
-private const val PINNED_IP = "62.112.8.152"
-private const val DECOY_SNI = "apple.com"
-private const val PROXY_HOST = "proxy.moonchan.xyz"
-private const val COOLDOWN_MS = 60_000L
+internal const val PINNED_IP = "62.112.8.152"
+internal const val DECOY_SNI = "apple.com"
+internal const val PROXY_HOST = "proxy.moonchan.xyz"
+internal const val COOLDOWN_MS = 60_000L
 
-private fun isEhgtHost(host: String): Boolean {
+internal fun isEhgtHost(host: String): Boolean {
     val normalized = host.lowercase().trimEnd('.')
     return normalized == "ehgt.org" || normalized.endsWith(".ehgt.org")
 }
 
 private fun isTerminalResponse(response: Response): Boolean = response.isSuccessful || response.code == 304 || response.code == 404
 
-private object PinnedDns : Dns {
+internal object PinnedDns : Dns {
     override fun lookup(hostname: String): List<InetAddress> = if (isEhgtHost(hostname)) listOf(InetAddress.getByName(PINNED_IP)) else Dns.SYSTEM.lookup(hostname)
 }
 
@@ -68,7 +68,7 @@ private object PinnedDns : Dns {
  * Android 6–9 包一层 DecoySniSocket，阻止 AndroidSocketAdapter 反射调用 setHostname 写回真实域名，
  * 并在 startHandshake 前强制设定诱饵 SNI；证书校验仍由 OkHttp 按原始 URL host (ehgt.org) 执行。
  */
-private class DecoySniSocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
+internal class DecoySniSocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
     override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
@@ -82,7 +82,7 @@ private class DecoySniSocketFactory(private val delegate: SSLSocketFactory) : SS
 
     override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = delegate.createSocket(address, port, localAddress, localPort)
 
-    private fun decoy(host: String): String = if (isEhgtHost(host)) DECOY_SNI else host
+    internal fun decoy(host: String): String = if (isEhgtHost(host)) DECOY_SNI else host
 
     private fun maybeWrap(socket: Socket, originalHost: String): Socket = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && socket is SSLSocket && isEhgtHost(originalHost)) {
         DecoySniSocket(socket, DECOY_SNI)
@@ -262,10 +262,20 @@ private class DecoySniSocket(
  * every request, but cooled-down transports are still tried as a last resort so a network that
  * recovers mid-cooldown is not locked out. A user-configured proxy short-circuits the whole chain.
  */
-class EhgtFallbackInterceptor(
+class EhgtFallbackInterceptor internal constructor(
     private val baseClient: () -> OkHttpClient,
-    certificates: HandshakeCertificates,
+    private val clock: () -> Long,
+    private val directClient: OkHttpClient,
+    private val pinnedClient: OkHttpClient,
+    private val proxyClient: OkHttpClient,
 ) : Interceptor {
+    constructor(baseClient: () -> OkHttpClient, certificates: HandshakeCertificates) : this(
+        baseClient,
+        { SystemClock.elapsedRealtime() },
+        buildDirectClient(baseClient),
+        buildPinnedClient(baseClient, certificates),
+        buildProxyClient(baseClient),
+    )
 
     private enum class Transport(val label: String) {
         DIRECT("direct ehgt.org"),
@@ -273,33 +283,7 @@ class EhgtFallbackInterceptor(
         PROXY("proxy.moonchan.xyz"),
     }
 
-    private val sniFactory = DecoySniSocketFactory(certificates.sslSocketFactory())
     private val failedUntil = AtomicLongArray(Transport.entries.size)
-
-    private fun cleanNoProxyBuilder(): OkHttpClient.Builder = baseClient().newBuilder().apply {
-        interceptors().removeAll { it is CloudflareInterceptor }
-        proxy(Proxy.NO_PROXY)
-    }
-
-    private val directClient by lazy {
-        cleanNoProxyBuilder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private val pinnedClient by lazy {
-        cleanNoProxyBuilder()
-            .dns(PinnedDns)
-            .sslSocketFactory(sniFactory, certificates.trustManager)
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private val proxyClient by lazy {
-        cleanNoProxyBuilder().build()
-    }
 
     @Throws(IOException::class)
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -315,7 +299,7 @@ class EhgtFallbackInterceptor(
         }
 
         // 按 60s 冷却记忆排序：未冷却的按默认优先级先试；全失败时再用已冷却的兜底，避免断网恢复后被锁死 60s
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         val (healthy, cooledDown) = Transport.entries.partition { failedUntil.get(it.ordinal) <= now }
         val ordered = healthy + cooledDown
 
@@ -337,14 +321,14 @@ class EhgtFallbackInterceptor(
                 }
                 log("${transport.label} returned HTTP ${response.code}")
                 response.close()
-                failedUntil.set(transport.ordinal, SystemClock.elapsedRealtime() + COOLDOWN_MS)
+                failedUntil.set(transport.ordinal, clock() + COOLDOWN_MS)
                 lastError = IOException("HTTP ${response.code} from ${transport.label}")
             } catch (e: IOException) {
                 if (chain.call().isCanceled()) {
                     throw e
                 }
                 log("${transport.label} failed: ${e.message}")
-                failedUntil.set(transport.ordinal, SystemClock.elapsedRealtime() + COOLDOWN_MS)
+                failedUntil.set(transport.ordinal, clock() + COOLDOWN_MS)
                 lastError = e
             }
         }
@@ -357,7 +341,7 @@ class EhgtFallbackInterceptor(
             .any { it.type() != Proxy.Type.DIRECT }
     }.getOrDefault(false)
 
-    private fun proxyRequest(request: Request, host: String): Request {
+    internal fun proxyRequest(request: Request, host: String): Request {
         val url = request.url.newBuilder()
             .host(PROXY_HOST)
             .addQueryParameter("proxy_host", host)
@@ -367,7 +351,35 @@ class EhgtFallbackInterceptor(
 
     private fun log(message: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, message)
+            runCatching { Log.d(TAG, message) }
+        }
+    }
+
+    companion object {
+        private fun cleanNoProxyBuilder(baseClient: () -> OkHttpClient): OkHttpClient.Builder = baseClient().newBuilder().apply {
+            interceptors().removeAll { it is CloudflareInterceptor }
+            proxy(Proxy.NO_PROXY)
+        }
+
+        private fun buildDirectClient(baseClient: () -> OkHttpClient): OkHttpClient {
+            return cleanNoProxyBuilder(baseClient)
+                .connectTimeout(4, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+        }
+
+        private fun buildPinnedClient(baseClient: () -> OkHttpClient, certificates: HandshakeCertificates): OkHttpClient {
+            val sniFactory = DecoySniSocketFactory(certificates.sslSocketFactory())
+            return cleanNoProxyBuilder(baseClient)
+                .dns(PinnedDns)
+                .sslSocketFactory(sniFactory, certificates.trustManager)
+                .connectTimeout(4, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+        }
+
+        private fun buildProxyClient(baseClient: () -> OkHttpClient): OkHttpClient {
+            return cleanNoProxyBuilder(baseClient).build()
         }
     }
 }
