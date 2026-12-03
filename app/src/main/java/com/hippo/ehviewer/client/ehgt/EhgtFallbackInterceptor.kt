@@ -51,6 +51,7 @@ internal const val PINNED_IP = "62.112.8.152"
 internal const val DECOY_SNI = "apple.com"
 internal const val PROXY_HOST = "proxy.moonchan.xyz"
 internal const val COOLDOWN_MS = 60_000L
+internal const val ATTEMPT_TIMEOUT_SEC = 10L
 
 internal fun isEhgtHost(host: String): Boolean {
     val normalized = host.lowercase().trimEnd('.')
@@ -317,6 +318,9 @@ class EhgtFallbackInterceptor internal constructor(
                 val response = call.execute()
                 if (isTerminalResponse(response)) {
                     failedUntil.set(transport.ordinal, 0L)
+                    // 已确认链路可用：解除 10s 总闸，让 body 只在 socket 读超时约束下传完，
+                    // 否则一张稍慢的缩略图会在读到一半时被掐断。
+                    call.timeout().clearTimeout()
                     return response
                 }
                 log("${transport.label} returned HTTP ${response.code}")
@@ -359,6 +363,9 @@ class EhgtFallbackInterceptor internal constructor(
         private fun cleanNoProxyBuilder(baseClient: () -> OkHttpClient): OkHttpClient.Builder = baseClient().newBuilder().apply {
             interceptors().removeAll { it is CloudflareInterceptor }
             proxy(Proxy.NO_PROXY)
+            // 10s 是“这条链路到底通不通”的总闸：DNS + 连接 + 握手 + 响应头全算在内，
+            // 超时即判失败，立刻换下一条链路，而不是让一条死链路把整批缩略图拖住。
+            callTimeout(ATTEMPT_TIMEOUT_SEC, TimeUnit.SECONDS)
         }
 
         private fun buildDirectClient(baseClient: () -> OkHttpClient): OkHttpClient = cleanNoProxyBuilder(baseClient)
