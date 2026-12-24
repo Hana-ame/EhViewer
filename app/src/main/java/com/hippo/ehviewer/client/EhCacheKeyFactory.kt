@@ -16,8 +16,7 @@
 package com.hippo.ehviewer.client
 
 import com.hippo.ehviewer.client.data.AbstractGalleryInfo
-
-private const val THUMB_HOST = "ehgt.org"
+import com.hippo.ehviewer.fork.MirrorCompat
 
 private val NormalPreviewKeyRegex = Regex("/(c[12m])/[^/]+/(\\d+-\\d+)")
 
@@ -32,20 +31,8 @@ fun getNormalPreviewKey(url: String) = NormalPreviewKeyRegex.find(url)?.let { "p
 val String.isNormalPreviewKey
     get() = startsWith("preview:normal:")
 
-val String.thumbUrl: String
-    get() {
-        val url = this
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-            val afterProto = url.substringAfter("://")
-            var host = afterProto.substringBefore("/")
-            val path = afterProto.substringAfter("/", "")
-            if (host == "s.exhentai.org") {
-                host = THUMB_HOST
-            }
-            return "https://$host/$path"
-        }
-        return "https://$THUMB_HOST/${url.trimStart('/')}"
-    }
+val String.thumbUrl
+    get() = MirrorCompat.thumbUrl(this)
 
-val AbstractGalleryInfo.thumbUrl: String?
+val AbstractGalleryInfo.thumbUrl
     get() = thumb?.thumbUrl

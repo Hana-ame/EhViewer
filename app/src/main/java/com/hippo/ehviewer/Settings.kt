@@ -37,10 +37,6 @@ object Settings {
     const val KEY_ACCOUNT = "account"
     const val KEY_GALLERY_SITE = "gallery_site"
     private const val DEFAULT_GALLERY_SITE = 0
-    const val KEY_PROXY_ENDPOINT = "proxy_endpoint"
-    private const val KEY_PROXY_ENDPOINT_REMOTE = "proxy_endpoint_remote"
-    private const val KEY_PREFER_REMOTE_ENDPOINT = "prefer_remote_endpoint"
-    const val DEFAULT_PROXY_ENDPOINT = "ex.4545810.xyz"
     private const val KEY_IMAGE_LIMITS = "image_limits"
     private const val KEY_U_CONFIG = "uconfig"
     private const val KEY_MY_TAGS = "mytags"
@@ -374,66 +370,6 @@ object Settings {
         get() = getIntFromStr(KEY_GALLERY_SITE, DEFAULT_GALLERY_SITE)
     fun putGallerySite(value: Int) {
         putIntToStr(KEY_GALLERY_SITE, value)
-    }
-
-    /**
-     * Proxy endpoint slots.
-     * - primary: the user-set endpoint, persisted locally forever
-     * - remote: the endpoint delivered by the /endpoint API, persisted too
-     * - active (proxyEndpoint): whichever of the two passed the startup health
-     *   check; falls back to primary.
-     */
-    val proxyEndpoint: String
-        get() {
-            val remote = proxyEndpointRemote
-            return if (getBoolean(KEY_PREFER_REMOTE_ENDPOINT, false) && remote != null) remote else proxyEndpointPrimary
-        }
-
-    val proxyEndpointPrimary: String
-        get() = getString(KEY_PROXY_ENDPOINT, DEFAULT_PROXY_ENDPOINT) ?: DEFAULT_PROXY_ENDPOINT
-
-    val proxyEndpointRemote: String?
-        get() = getString(KEY_PROXY_ENDPOINT_REMOTE, null)
-
-    fun putProxyEndpoint(value: String?) {
-        val fallback = proxyEndpointRemote ?: DEFAULT_PROXY_ENDPOINT
-        putString(KEY_PROXY_ENDPOINT, normalizeEndpoint(value) ?: fallback)
-        // A manual choice wins immediately until the next health check
-        putBoolean(KEY_PREFER_REMOTE_ENDPOINT, false)
-    }
-
-    fun putProxyEndpointRemote(value: String?) {
-        putString(KEY_PROXY_ENDPOINT_REMOTE, normalizeEndpoint(value))
-    }
-
-    fun putPreferRemoteEndpoint(value: Boolean) {
-        putBoolean(KEY_PREFER_REMOTE_ENDPOINT, value)
-    }
-
-    private fun normalizeEndpoint(value: String?): String? = value?.trim()
-        ?.removePrefix("https://")
-        ?.removePrefix("http://")
-        ?.trimEnd('/')
-        ?.takeIf { it.isNotEmpty() }
-
-    /********************
-     ****** Startup notice
-     ********************/
-
-    private const val KEY_STARTUP_NOTICE_SEEN = "startup_notice_seen"
-
-    /**
-     * Notification ids already shown, so a notice is displayed at most once.
-     *
-     * Kept as a set rather than one id because the id is scoped to a version:
-     * remembering the whole history means an older build's notice cannot
-     * reappear after a downgrade, and a corrected notice can be delivered again
-     * simply by changing its id.
-     */
-    fun hasSeenStartupNotice(id: String): Boolean = getStringSet(KEY_STARTUP_NOTICE_SEEN)?.contains(id) == true
-
-    fun markStartupNoticeSeen(id: String) {
-        putStringToStringSet(KEY_STARTUP_NOTICE_SEEN, id)
     }
 
     val theme: Int

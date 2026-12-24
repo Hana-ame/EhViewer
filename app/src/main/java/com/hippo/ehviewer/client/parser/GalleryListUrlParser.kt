@@ -18,10 +18,9 @@ package com.hippo.ehviewer.client.parser
 import android.text.TextUtils
 import android.util.Log
 import androidx.core.net.toUri
-import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.data.ListUrlBuilder
+import com.hippo.ehviewer.fork.MirrorCompat
 import com.hippo.util.isAtLeastT
-import com.hippo.yorozuya.Utilities
 import java.io.UnsupportedEncodingException
 import java.net.MalformedURLException
 import java.net.URL
@@ -30,9 +29,6 @@ import java.nio.charset.StandardCharsets
 
 object GalleryListUrlParser {
     private val TAG = GalleryListUrlParser::class.java.simpleName
-    private val VALID_HOSTS: Array<String>
-        // Computed lazily so a runtime-changed proxy endpoint is picked up
-        get() = arrayOf(EhUrl.DOMAIN_EX, EhUrl.DOMAIN_E, EhUrl.DOMAIN_LOFI)
     private const val PATH_NORMAL = "/"
     private const val PATH_UPLOADER = "/uploader/"
     private const val PATH_TAG = "/tag/"
@@ -43,7 +39,7 @@ object GalleryListUrlParser {
         } catch (_: MalformedURLException) {
             return null
         }
-        if (!Utilities.contain(VALID_HOSTS, url.host)) {
+        if (!MirrorCompat.isGalleryHost(url.host)) {
             return null
         }
         val path = url.path ?: return null

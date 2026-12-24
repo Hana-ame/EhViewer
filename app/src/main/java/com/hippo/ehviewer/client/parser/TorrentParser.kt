@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.client.parser
 
 import com.hippo.ehviewer.client.exception.ParseException
+import com.hippo.ehviewer.fork.MirrorCompat
 import java.util.regex.Pattern
 import org.jsoup.Jsoup
 
@@ -37,7 +38,7 @@ object TorrentParser {
                     val seeds = m.group(3)!!.toInt()
                     val peers = m.group(4)!!.toInt()
                     val downloads = m.group(5)!!.toInt()
-                    val url = ParserUtils.trim(m.group(7))
+                    val url = MirrorCompat.torrentUrl(ParserUtils.trim(m.group(7)))
                     val name = ParserUtils.trim(m.group(8))
                     torrentList.add(Result(posted, size, seeds, peers, downloads, url, name))
                 } else {

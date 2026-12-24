@@ -45,7 +45,6 @@ import androidx.core.net.toUri
 import androidx.core.view.GravityCompat
 import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
-import androidx.lifecycle.lifecycleScope
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.hippo.app.EditTextDialogBuilder
@@ -53,10 +52,10 @@ import com.hippo.ehviewer.R
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUrlOpener
 import com.hippo.ehviewer.client.EhUtils
-import com.hippo.ehviewer.client.StartupNotice
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
+import com.hippo.ehviewer.fork.StartupNotice
 import com.hippo.ehviewer.ui.scene.BaseScene
 import com.hippo.ehviewer.ui.scene.CookieSignInScene
 import com.hippo.ehviewer.ui.scene.DownloadsScene
@@ -85,8 +84,6 @@ import com.hippo.util.getParcelableExtraCompat
 import com.hippo.util.getUrlFromClipboard
 import com.hippo.util.isAtLeastQ
 import com.hippo.util.isAtLeastS
-import com.hippo.util.launchIO
-import com.hippo.util.launchUI
 import com.hippo.widget.DrawerView
 import com.hippo.widget.LoadImageView
 import com.hippo.yorozuya.SimpleHandler
@@ -267,39 +264,7 @@ class MainActivity :
         } else {
             onRestore(savedInstanceState)
         }
-        maybeShowStartupNotice()
-    }
-
-    /**
-     * Shows the notice from notification.json, when there is one for this build.
-     *
-     * Runs off the main thread and only on a fresh start: on a configuration
-     * change the dialog would otherwise reappear, because nothing marks the
-     * notice as seen until it is actually dismissed.
-     */
-    private var startupNoticeChecked = false
-
-    private fun maybeShowStartupNotice() {
-        if (startupNoticeChecked) return
-        startupNoticeChecked = true
-        lifecycleScope.launchIO {
-            val notice = StartupNotice.fetch() ?: return@launchIO
-            launchUI {
-                if (isFinishing || isDestroyed) return@launchUI
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(notice.title)
-                    .setMessage(notice.message)
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        StartupNotice.markSeen(notice.id)
-                    }
-                    // Back or outside tap counts as read too; otherwise it would
-                    // come back on every launch.
-                    .setOnDismissListener {
-                        StartupNotice.markSeen(notice.id)
-                    }
-                    .show()
-            }
-        }
+        StartupNotice.maybeShow(this)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

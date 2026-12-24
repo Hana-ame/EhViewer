@@ -143,7 +143,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.coroutines.executeAsync
 import rikka.core.res.resolveBoolean
 import rikka.core.res.resolveColor
@@ -2035,32 +2034,18 @@ class GalleryDetailScene :
 
         override fun onItemClick(parent: AdapterView<*>?, view: View, position: Int, id: Long) {
             val context = context
-            if (context != null && mTorrentList != null && position < mTorrentList!!.size) {
+            if (null != context && null != mTorrentList && position < mTorrentList!!.size) {
                 val url = mTorrentList!![position].url
                 val name = mTorrentList!![position].name
                 // TODO: Don't use buggy system download service
-                val normalizedUrl = when {
-                    url.startsWith("http://") || url.startsWith("https://") -> url
-                    url.startsWith("//") -> "https:$url"
-                    url.startsWith("/") -> "https://${EhUrl.DOMAIN_E}$url"
-                    else -> "https://$url"
-                }
-                val httpUrl = normalizedUrl.toHttpUrlOrNull()
-                val torrentUrlStr = httpUrl?.newBuilder()?.host(EhUrl.DOMAIN_E)?.build()?.toString()
-                    ?: "https://${EhUrl.DOMAIN_E}/${url.removePrefix("/")}"
-                Log.d("TorrentDownload", "原始URL: $url")
-                Log.d("TorrentDownload", "标准化后: $normalizedUrl")
-                Log.d("TorrentDownload", "最终下载URL: $torrentUrlStr")
-                val r = DownloadManager.Request(torrentUrlStr.toUri())
+                val r =
+                    DownloadManager.Request(url.replace("exhentai.org/torrent", "ehtracker.org/get").toUri())
                 r.setDestinationInExternalPublicDir(
                     Environment.DIRECTORY_DOWNLOADS,
                     FileUtils.sanitizeFilename("$name.torrent"),
                 )
                 r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                val cookieUrl = httpUrl ?: torrentUrlStr.toHttpUrlOrNull()
-                cookieUrl?.let {
-                    r.addRequestHeader("Cookie", EhCookieStore.getCookieHeader(it))
-                }
+                r.addRequestHeader("Cookie", EhCookieStore.getCookieHeader(url.toHttpUrl()))
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 try {
                     dm.enqueue(r)
@@ -2068,7 +2053,7 @@ class GalleryDetailScene :
                 } catch (e: Throwable) {
                     Log.e(TAG, "Error", e)
                     ExceptionUtils.throwIfFatal(e)
-                    showTip("${e.javaClass.simpleName}: ${e.message} (URL: $torrentUrlStr)", LENGTH_LONG)
+                    showTip(R.string.download_torrent_failure, LENGTH_SHORT)
                 }
             }
             if (mDialog != null) {
@@ -2103,7 +2088,7 @@ class GalleryDetailScene :
                 mProgressView!!.visibility = View.GONE
                 mErrorText!!.visibility = View.VISIBLE
                 mListView!!.visibility = View.GONE
-                mErrorText!!.text = "${e.javaClass.simpleName}: ${e.message}"
+                mErrorText!!.text = ExceptionUtils.getReadableString(e)
             }
         }
 

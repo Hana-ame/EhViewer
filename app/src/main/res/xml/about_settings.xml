@@ -29,44 +29,25 @@
         app:iconSpaceReserved="false" />
 
     <com.hippo.preference.UrlPreference
-        android:key="feedback"
-        android:title="反馈"
-        android:summary="https://ex.4545810.xyz/?bid=1"
-        app:enableCopying="true"
-        app:iconSpaceReserved="false"
-        app:url="https://ex.4545810.xyz/?bid=1" />
-
-    <com.hippo.preference.UrlPreference
-        android:key="chatto"
-        android:title="聊天"
-        android:summary="https://chatto.moonchan.xyz"
-        app:enableCopying="true"
-        app:iconSpaceReserved="false"
-        app:url="https://chatto.moonchan.xyz" />
-
-    <!--
-    <com.hippo.preference.UrlPreference
         android:key="issues"
         android:title="@string/settings_about_issues"
         app:enableCopying="true"
         app:iconSpaceReserved="false"
-        app:url="https://github.com/Hana-ame/EhViewer/issues/18" />
-    -->
-
+        app:url="https://github.com/EhViewer-NekoInverter/EhViewer/issues/18" />
 
     <com.hippo.preference.UrlPreference
         android:key="latest_release"
         android:title="@string/settings_about_latest_release"
         app:enableCopying="true"
         app:iconSpaceReserved="false"
-        app:url="https://github.com/Hana-ame/EhViewer/releases" />
+        app:url="https://github.com/EhViewer-NekoInverter/EhViewer/releases" />
 
     <com.hippo.preference.UrlPreference
         android:key="source"
         android:title="@string/settings_about_source"
         app:enableCopying="true"
         app:iconSpaceReserved="false"
-        app:url="https://github.com/Hana-ame/EhViewer" />
+        app:url="https://github.com/EhViewer-NekoInverter/EhViewer" />
 
     <com.hippo.ehviewer.preference.VersionPreference
         android:key="version"

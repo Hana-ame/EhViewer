@@ -22,6 +22,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.hippo.ehviewer.BuildConfig
+import com.hippo.ehviewer.EhApplication
+import com.hippo.ehviewer.R
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import java.io.IOException
 import java.io.InputStream
@@ -31,6 +33,8 @@ import java.net.Proxy
 import java.net.Socket
 import java.net.SocketAddress
 import java.nio.channels.SocketChannel
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLongArray
 import javax.net.ssl.HandshakeCompletedListener
@@ -350,6 +354,23 @@ class EhgtFallbackInterceptor internal constructor(
     }
 
     companion object {
+        private val instance: EhgtFallbackInterceptor by lazy {
+            EhgtFallbackInterceptor({ EhApplication.nonCacheOkHttpClient }, buildCertificates())
+        }
+
+        fun get(): EhgtFallbackInterceptor = instance
+
+        private fun buildCertificates(): HandshakeCertificates {
+            val cf = CertificateFactory.getInstance("X.509")
+            val cert = EhApplication.application.resources.openRawResource(R.raw.isrgrootx1).use {
+                cf.generateCertificates(it).first() as X509Certificate
+            }
+            return HandshakeCertificates.Builder()
+                .addPlatformTrustedCertificates()
+                .addTrustedCertificate(cert)
+                .build()
+        }
+
         private fun cleanNoProxyBuilder(baseClient: () -> OkHttpClient): OkHttpClient.Builder = baseClient().newBuilder().apply {
             interceptors().removeAll { it is CloudflareInterceptor }
             proxy(Proxy.NO_PROXY)

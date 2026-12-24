@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer.client.parser
 
-import com.hippo.ehviewer.client.EhUrl
 import com.hippo.yorozuya.NumberUtils
 import java.util.regex.Pattern
 
@@ -23,11 +22,7 @@ import java.util.regex.Pattern
  * Like http://ex.4545810.xyz/s/91ea4b6d89/901103-12
  */
 object GalleryPageUrlParser {
-    private val URL_STRICT_PATTERN: Pattern
-        // Compiled lazily so a runtime-changed proxy endpoint is picked up
-        get() = Pattern.compile(
-            "(?:https?://(?:" + Regex.escape(EhUrl.DOMAIN_EX) + "|" + Regex.escape(EhUrl.DOMAIN_E) + "|" + Regex.escape(EhUrl.DOMAIN_LOFI) + "))?/s/([0-9a-f]{10}|[0-9a-f]{40})/(\\d+)-(\\d+)",
-        )
+    private val URL_STRICT_PATTERN = Pattern.compile("(?:(?:https?:)?//[^/]+)?/s/([0-9a-f]{10}|[0-9a-f]{40})/(\\d+)-(\\d+)")
     private val URL_PATTERN = Pattern.compile("([0-9a-f]{10})/(\\d+)-(\\d+)")
 
     fun parse(url: String?, strict: Boolean = true): Result? {

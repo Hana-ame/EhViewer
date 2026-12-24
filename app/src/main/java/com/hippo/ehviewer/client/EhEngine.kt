@@ -116,8 +116,7 @@ private fun rethrowExactly(code: Int, body: String, e: Throwable) {
             if (Settings.saveParseErrorBody) {
                 AppConfig.saveParseErrorBody(e, body)
             }
-            val snippet = if (body.length > 1000) body.take(1000) + "..." else body
-            throw EhException("${e.message}\n\n$snippet", e)
+            throw EhException(GetText.getString(R.string.error_parse_error), e)
         }
     }
 
@@ -443,9 +442,8 @@ object EhEngine {
         token: String?,
     ): List<TorrentParser.Result> {
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
-        val absUrl = if (url.startsWith("/")) "${EhUrl.host.removeSuffix("/")}$url" else url
-        Log.d(TAG, absUrl)
-        return EhRequestBuilder(absUrl, referer).executeAndParsingWith(TorrentParser::parse)
+        Log.d(TAG, url)
+        return EhRequestBuilder(url, referer).executeAndParsingWith(TorrentParser::parse)
     }
 
     suspend fun getArchiveList(
@@ -454,9 +452,8 @@ object EhEngine {
         token: String?,
     ): ArchiveParser.Result {
         val referer = EhUrl.getGalleryDetailUrl(gid, token)
-        val absUrl = if (url.startsWith("/")) "${EhUrl.host.removeSuffix("/")}$url" else url
-        Log.d(TAG, absUrl)
-        return EhRequestBuilder(absUrl, referer).executeAndParsingWith(ArchiveParser::parse)
+        Log.d(TAG, url)
+        return EhRequestBuilder(url, referer).executeAndParsingWith(ArchiveParser::parse)
             .apply { funds = funds ?: getFunds() }
     }
 
