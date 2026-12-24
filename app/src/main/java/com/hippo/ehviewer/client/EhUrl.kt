@@ -16,17 +16,22 @@
 package com.hippo.ehviewer.client
 
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.fork.MirrorCompat
 import com.hippo.network.UrlBuilder
 
 object EhUrl {
     const val SITE_E = 0
     const val SITE_EX = 1
 
+    init {
+        MirrorCompat.bootstrap()
+    }
+
     // Proxy endpoint, configurable on the sign-in (tourist mode) screen.
     val DOMAIN_E: String
-        get() = Settings.proxyEndpoint
+        get() = MirrorCompat.endpoint
     val DOMAIN_EX: String
-        get() = Settings.proxyEndpoint
+        get() = MirrorCompat.endpoint
 
     const val DOMAIN_LOFI = "lofi.e-hentai.org"
 

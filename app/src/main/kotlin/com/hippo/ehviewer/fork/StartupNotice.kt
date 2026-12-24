@@ -10,21 +10,28 @@
  *
  * EhViewer is distributed in the hope that it will be useful, but
  * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
- * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
- * more details.
+ * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License along with
- * EhViewer. If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License along with EhViewer.
+ * If not, see <https://www.gnu.org/licenses/>.
  */
-package com.hippo.ehviewer.client
+package com.hippo.ehviewer.fork
 
+import android.app.Activity
+import android.content.SharedPreferences
 import android.util.Log
+import androidx.appcompat.app.AlertDialog
+import androidx.preference.PreferenceManager
 import com.hippo.ehviewer.BuildConfig
 import com.hippo.ehviewer.EhApplication
-import com.hippo.ehviewer.Settings
 import java.io.IOException
 import java.time.Duration
+import java.util.Collections
+import java.util.WeakHashMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,6 +56,7 @@ import org.json.JSONObject
  */
 object StartupNotice {
     private const val TAG = "StartupNotice"
+    private const val KEY_SEEN = "startup_notice_seen"
 
     /** Notice file sources, tried in order until one returns the JSON. */
     private val NOTICE_URLS = listOf(
@@ -67,8 +75,34 @@ object StartupNotice {
             .build()
     }
 
+    private val shown = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs: SharedPreferences
+        get() = PreferenceManager.getDefaultSharedPreferences(EhApplication.application)
+
     /** A notice that should be displayed. */
     data class Notice(val id: String, val title: String, val message: String)
+
+    fun maybeShow(activity: Activity) {
+        synchronized(shown) {
+            if (shown.containsKey(activity)) return
+            shown[activity] = true
+        }
+        scope.launch {
+            val notice = fetch() ?: return@launch
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                AlertDialog.Builder(activity)
+                    .setTitle(notice.title)
+                    .setMessage(notice.message)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> markSeen(notice.id) }
+                    // Back or outside tap counts as read too; otherwise it would
+                    // come back on every launch.
+                    .setOnDismissListener { markSeen(notice.id) }
+                    .show()
+            }
+        }
+    }
 
     /**
      * Fetches the notice and returns it when it applies to this build and has not
@@ -80,15 +114,22 @@ object StartupNotice {
             .onFailure { Log.w(TAG, "ignoring malformed notification.json", it) }
             .getOrNull()
             ?: return@withContext null
-        if (Settings.hasSeenStartupNotice(notice.id)) {
+        if (hasSeen(notice.id)) {
             Log.d(TAG, "notice ${notice.id} already shown")
             return@withContext null
         }
         notice
     }
 
+    private fun hasSeen(id: String): Boolean = prefs.getStringSet(KEY_SEEN, null)?.contains(id) == true
+
     /** Records that [id] was displayed, so it is not shown again. */
-    fun markSeen(id: String) = Settings.markStartupNoticeSeen(id)
+    private fun markSeen(id: String) {
+        val ids = prefs.getStringSet(KEY_SEEN, null)?.toMutableSet() ?: mutableSetOf()
+        if (ids.add(id)) {
+            prefs.edit().putStringSet(KEY_SEEN, ids).apply()
+        }
+    }
 
     private fun download(): String {
         var lastError: Throwable? = null

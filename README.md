@@ -65,9 +65,9 @@ If you prefer Material Design 3, consider using [EhViewer-Overhauled](https://gi
 | 6.0-8.1         | No support for animated WebP |
 | 9.0+            | Full support                 |
 
-- Please go to **[GitHub Releases](https://github.com/Hana-ame/EhViewer/releases)** to download the release version
+- Please go to **[GitHub Releases](https://github.com/EhViewer-NekoInverter/EhViewer/releases)** to download the release version
 
-- If the release version has unresolved issues, go to **[GitHub Actions](https://github.com/Hana-ame/EhViewer/actions/workflows/ci.yml?query=branch%3Amaster)** to download the CI version (GitHub account login required)
+- If the release version has unresolved issues, go to **[GitHub Actions](https://github.com/EhViewer-NekoInverter/EhViewer/actions/workflows/ci.yml?query=branch%3Amaster)** to download the CI version (GitHub account login required)
 
 # Screenshot
 
@@ -102,7 +102,6 @@ Translators
     Copyright 2014-2019 Hippo Seven
     Copyright 2020-2022 NekoInverter
     Copyright 2022-2025 Moedog
-    Copyright 2026 Nanaka & Deepseek-V4 Pro
 
     EhViewer is free software:
     you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation,

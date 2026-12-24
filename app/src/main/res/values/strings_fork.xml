@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modified_notice">This version is modified by Nanaka for mirror sites. Please download the original version if you need to sign in.</string>
+    <string name="proxy_endpoint">Proxy endpoint</string>
+    <string name="proxy_endpoint_empty_tip">Empty or invalid input falls back to the API backup endpoint, then ex.4545810.xyz</string>
+    <string name="proxy_endpoint_remote_tip">Backup endpoint delivered by API: %1$s</string>
+</resources>

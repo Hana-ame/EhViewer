@@ -99,10 +99,14 @@
 
     <string-array name="download_origin_image_entries">
         <item>@string/settings_download_download_origin_image_never</item>
+        <item>@string/settings_download_download_origin_image_force</item>
+        <item>@string/settings_download_download_origin_image_only</item>
     </string-array>
 
     <string-array name="download_origin_image_entry_values" translatable="false">
         <item>0</item>
+        <item>1</item>
+        <item>2</item>
     </string-array>
 
     <string-array name="preload_image_entries" translatable="false">
@@ -226,9 +230,9 @@
 
     <string-array name="tag_translation_metadata">
         <item>tag-translations-zh-rCN.json.sha1</item>
-        <item>https://proxy.moonchan.xyz/EhViewer-NekoInverter/EhTagTranslation/tag-translations/tag-translations/tag-translations-zh-rCN.json.sha1?proxy_host=raw.githubusercontent.com</item>
+        <item>https://raw.githubusercontent.com/EhViewer-NekoInverter/EhTagTranslation/tag-translations/tag-translations/tag-translations-zh-rCN.json.sha1</item>
         <item>tag-translations-zh-rCN.json</item>
-        <item>https://proxy.moonchan.xyz/EhViewer-NekoInverter/EhTagTranslation/tag-translations/tag-translations/tag-translations-zh-rCN.json?proxy_host=raw.githubusercontent.com</item>
+        <item>https://raw.githubusercontent.com/EhViewer-NekoInverter/EhTagTranslation/tag-translations/tag-translations/tag-translations-zh-rCN.json</item>
     </string-array>
 
     <string-array name="proxy_types" tools:ignore="InconsistentArrays">

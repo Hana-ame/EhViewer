@@ -16,6 +16,7 @@
 package com.hippo.ehviewer.client
 
 import com.hippo.ehviewer.EhApplication.Companion.noRedirectOkHttpClient
+import com.hippo.ehviewer.fork.MirrorCompat
 import com.hippo.okhttp.ChromeRequestBuilder
 import okhttp3.Request
 import okhttp3.Response
@@ -25,7 +26,7 @@ class EhRequestBuilder(
     url: String,
     referer: String? = null,
     origin: String? = null,
-) : ChromeRequestBuilder(url) {
+) : ChromeRequestBuilder(MirrorCompat.resolveUrl(url)) {
     init {
         referer?.let { addHeader("Referer", it) }
         origin?.let { addHeader("Origin", it) }

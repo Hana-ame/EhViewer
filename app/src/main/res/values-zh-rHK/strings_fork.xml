@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modified_notice">本版本由Nanaka為鏡像站點修改，如需登錄請下載原版</string>
+    <string name="proxy_endpoint">代理域名</string>
+    <string name="proxy_endpoint_empty_tip">留空將回退到 API 備用端點,其次為預設 ex.4545810.xyz</string>
+    <string name="proxy_endpoint_remote_tip">API 下發的備用端點:%1$s</string>
+</resources>
