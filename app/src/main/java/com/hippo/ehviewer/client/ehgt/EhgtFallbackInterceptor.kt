@@ -51,7 +51,7 @@ internal const val PINNED_IP = "62.112.8.152"
 internal const val DECOY_SNI = "apple.com"
 internal const val PROXY_HOST = "proxy.moonchan.xyz"
 internal const val COOLDOWN_MS = 60_000L
-internal const val ATTEMPT_TIMEOUT_SEC = 10L
+internal const val ATTEMPT_TIMEOUT_SEC = 3L
 
 internal fun isEhgtHost(host: String): Boolean {
     val normalized = host.lowercase().trimEnd('.')
@@ -261,10 +261,11 @@ private class DecoySniSocket(
  *
  * A transport that just failed is demoted for [COOLDOWN_MS] instead of being retried first on
  * every request, but cooled-down transports are still tried as a last resort so a network that
- * recovers mid-cooldown is not locked out. A user-configured proxy short-circuits the whole chain.
+ * recovers mid-cooldown is not locked out. Every ehgt.org request uses this chain,
+ * regardless of user proxy settings.
  */
 class EhgtFallbackInterceptor internal constructor(
-    private val baseClient: () -> OkHttpClient,
+    baseClient: () -> OkHttpClient,
     private val clock: () -> Long,
     private val directClient: OkHttpClient,
     private val pinnedClient: OkHttpClient,
@@ -294,11 +295,6 @@ class EhgtFallbackInterceptor internal constructor(
             return chain.proceed(request)
         }
 
-        // 0. 用户代理最优先：检测到非直连代理（HTTP/SOCKS 或系统代理）直接放行，不劫持
-        if (hasActiveUserProxy(request)) {
-            return chain.proceed(request)
-        }
-
         // 按 60s 冷却记忆排序：未冷却的按默认优先级先试；全失败时再用已冷却的兜底，避免断网恢复后被锁死 60s
         val now = clock()
         val (healthy, cooledDown) = Transport.entries.partition { failedUntil.get(it.ordinal) <= now }
@@ -318,7 +314,7 @@ class EhgtFallbackInterceptor internal constructor(
                 val response = call.execute()
                 if (isTerminalResponse(response)) {
                     failedUntil.set(transport.ordinal, 0L)
-                    // 已确认链路可用：解除 10s 总闸，让 body 只在 socket 读超时约束下传完，
+                    // 已确认链路可用：解除 3s 总闸，让 body 只在 socket 读超时约束下传完，
                     // 否则一张稍慢的缩略图会在读到一半时被掐断。
                     call.timeout().clearTimeout()
                     return response
@@ -339,12 +335,6 @@ class EhgtFallbackInterceptor internal constructor(
         throw IOException("All ehgt.org transports failed", lastError)
     }
 
-    private fun hasActiveUserProxy(request: Request): Boolean = runCatching {
-        baseClient().proxySelector
-            .select(request.url.toUri())
-            .any { it.type() != Proxy.Type.DIRECT }
-    }.getOrDefault(false)
-
     internal fun proxyRequest(request: Request, host: String): Request {
         val url = request.url.newBuilder()
             .host(PROXY_HOST)
@@ -363,13 +353,13 @@ class EhgtFallbackInterceptor internal constructor(
         private fun cleanNoProxyBuilder(baseClient: () -> OkHttpClient): OkHttpClient.Builder = baseClient().newBuilder().apply {
             interceptors().removeAll { it is CloudflareInterceptor }
             proxy(Proxy.NO_PROXY)
-            // 10s 是“这条链路到底通不通”的总闸：DNS + 连接 + 握手 + 响应头全算在内，
+            // 3s 是“这条链路到底通不通”的总闸：DNS + 连接 + 握手 + 响应头全算在内，
             // 超时即判失败，立刻换下一条链路，而不是让一条死链路把整批缩略图拖住。
             callTimeout(ATTEMPT_TIMEOUT_SEC, TimeUnit.SECONDS)
         }
 
         private fun buildDirectClient(baseClient: () -> OkHttpClient): OkHttpClient = cleanNoProxyBuilder(baseClient)
-            .connectTimeout(4, TimeUnit.SECONDS)
+            .connectTimeout(2, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()
 
@@ -378,7 +368,7 @@ class EhgtFallbackInterceptor internal constructor(
             return cleanNoProxyBuilder(baseClient)
                 .dns(PinnedDns)
                 .sslSocketFactory(sniFactory, certificates.trustManager)
-                .connectTimeout(4, TimeUnit.SECONDS)
+                .connectTimeout(2, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
                 .build()
         }
