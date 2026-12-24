@@ -363,7 +363,7 @@ class GalleryDetailScene :
                         }
                     }
                 }.onFailure { e ->
-                    e.printStackTrace()
+                    Log.e(TAG, "Error", e)
                 }
             }
         }
@@ -1319,12 +1319,12 @@ class GalleryDetailScene :
                                                 .show()
                                         }
                                     } else {
-                                        it.printStackTrace()
+                                        Log.e(TAG, "Error", it)
                                     }
                                 }
                             }
                         }.onFailure {
-                            it.printStackTrace()
+                            Log.e(TAG, "Error", it)
                         }
                         withUIContext {
                             dialog.dismiss()
@@ -1615,7 +1615,7 @@ class GalleryDetailScene :
     }
 
     private fun onGetGalleryDetailFailure(e: Exception) {
-        e.printStackTrace()
+        Log.e(TAG, "Error", e)
         if (null != mTip) {
             val error = ExceptionUtils.getReadableString(e)
             mTip!!.text = error
@@ -1738,7 +1738,7 @@ class GalleryDetailScene :
                         application.getSystemService<DownloadManager>()!!.enqueue(r)
                     }
                 } catch (e: Throwable) {
-                    e.printStackTrace()
+                    Log.e(TAG, "Error", e)
                     ExceptionUtils.throwIfFatal(e)
                 }
             }
@@ -1750,7 +1750,7 @@ class GalleryDetailScene :
                 showTip(ExceptionUtils.getReadableString(e), LENGTH_LONG)
             } else {
                 showTip(R.string.download_archive_failure, LENGTH_LONG)
-                e.printStackTrace()
+                Log.e(TAG, "Error", e)
             }
         }
 
@@ -1819,7 +1819,7 @@ class GalleryDetailScene :
         }
 
         override fun onFailure(e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error", e)
             showTip(R.string.rate_failed, LENGTH_LONG)
         }
 
@@ -2066,7 +2066,7 @@ class GalleryDetailScene :
                     dm.enqueue(r)
                     showTip(R.string.download_torrent_started, LENGTH_SHORT)
                 } catch (e: Throwable) {
-                    e.printStackTrace()
+                    Log.e(TAG, "Error", e)
                     ExceptionUtils.throwIfFatal(e)
                     showTip("${e.javaClass.simpleName}: ${e.message} (URL: $torrentUrlStr)", LENGTH_LONG)
                 }
@@ -2154,6 +2154,7 @@ class GalleryDetailScene :
     }
 
     companion object {
+        private val TAG = GalleryDetailScene::class.java.simpleName
         const val KEY_ACTION = "action"
         const val ACTION_GALLERY_INFO = "action_gallery_info"
         const val ACTION_GID_TOKEN = "action_gid_token"
