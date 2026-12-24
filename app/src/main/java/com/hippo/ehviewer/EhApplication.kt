@@ -40,6 +40,7 @@ import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.client.EndpointUpdater
 import com.hippo.ehviewer.client.data.GalleryDetail
+import com.hippo.ehviewer.client.ehgt.EhgtFallbackInterceptor
 import com.hippo.ehviewer.coil.DownloadThumbInterceptor
 import com.hippo.ehviewer.coil.MergeInterceptor
 import com.hippo.ehviewer.dao.buildMainDB
@@ -245,21 +246,28 @@ class EhApplication :
 
         val ehProxySelector by lazy { EhProxySelector() }
 
-        val nonCacheOkHttpClient by lazy {
+        private val handshakeCertificates by lazy {
             val cf = CertificateFactory.getInstance("X.509")
             val cert = application.resources.openRawResource(R.raw.isrgrootx1).use {
                 cf.generateCertificates(it).first() as X509Certificate
             }
-            val certs = HandshakeCertificates.Builder()
+            HandshakeCertificates.Builder()
                 .addPlatformTrustedCertificates()
                 .addTrustedCertificate(cert)
                 .build()
+        }
+
+        val nonCacheOkHttpClient by lazy {
             OkHttpClient.Builder().apply {
                 cookieJar(EhCookieStore)
                 proxySelector(ehProxySelector)
-                sslSocketFactory(certs.sslSocketFactory(), certs.trustManager)
+                sslSocketFactory(handshakeCertificates.sslSocketFactory(), handshakeCertificates.trustManager)
                 addInterceptor(CloudflareInterceptor(application))
             }.build()
+        }
+
+        private val ehgtFallbackInterceptor by lazy {
+            EhgtFallbackInterceptor({ nonCacheOkHttpClient }, handshakeCertificates)
         }
 
         val noRedirectOkHttpClient by lazy {
@@ -277,6 +285,7 @@ class EhApplication :
                         .build()
                     chain.proceed(newRequest)
                 }
+                .addInterceptor(ehgtFallbackInterceptor)
                 .build()
         }
 

@@ -34,6 +34,9 @@ jobs:
       - name: Spotless Check
         run: ./gradlew spotlessCheck
 
+      - name: Unit Tests
+        run: ./gradlew testDebugUnitTest
+
       - name: Gradle Build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

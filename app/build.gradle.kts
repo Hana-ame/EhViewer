@@ -186,6 +186,10 @@ dependencies {
     implementation(libs.jsoup)
 
     coreLibraryDesugaring(libs.desugar)
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(platform(libs.okhttp.bom))
+    testImplementation("com.squareup.okhttp3:mockwebserver")
 }
 
 kotlin {
