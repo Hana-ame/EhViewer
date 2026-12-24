@@ -39,6 +39,11 @@ import org.junit.Test
 
 class EhgtFallbackInterceptorTest {
     @Test
+    fun attemptTimeoutIsThreeSeconds() {
+        assertEquals(3L, ATTEMPT_TIMEOUT_SEC)
+    }
+
+    @Test
     fun isEhgtHostMatchesOnlyEhgtFamily() {
         assertTrue(isEhgtHost("ehgt.org"))
         assertTrue(isEhgtHost("IMG.EHGT.ORG."))
@@ -177,10 +182,13 @@ class EhgtFallbackInterceptorTest {
     }
 
     @Test
-    fun activeUserProxyShortCircuitsTheChain() {
+    fun userProxyDoesNotBypassFallbackChain() {
         val direct = MockWebServer()
         val pinned = MockWebServer()
         val proxy = MockWebServer()
+        direct.enqueue(MockResponse().setResponseCode(200).setBody("direct"))
+        pinned.enqueue(MockResponse().setResponseCode(200).setBody("pinned"))
+        proxy.enqueue(MockResponse().setResponseCode(200).setBody("proxy"))
         startAll(direct, pinned, proxy)
         val proxySelector = object : ProxySelector() {
             override fun select(uri: URI?): List<Proxy> = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 8888)))
@@ -188,7 +196,7 @@ class EhgtFallbackInterceptorTest {
             override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}
         }
         val baseWithProxy = { OkHttpClient.Builder().proxySelector(proxySelector).build() }
-        val interceptor = EhgtFallbackInterceptor(baseWithProxy, { 0L }, dummyClient(), dummyClient(), dummyClient())
+        val interceptor = EhgtFallbackInterceptor(baseWithProxy, { 0L }, clientTo(direct), clientTo(pinned), clientTo(proxy))
         val client = OkHttpClient.Builder()
             .addInterceptor(interceptor)
             .addInterceptor { chain ->
@@ -203,8 +211,8 @@ class EhgtFallbackInterceptorTest {
             .build()
         try {
             val request = Request.Builder().url("https://ehgt.org/path/thumb.jpg").build()
-            assertEquals("user-proxy", client.newCall(request).execute().use { it.body.string() })
-            assertEquals(0, direct.requestCount)
+            assertEquals("direct", client.newCall(request).execute().use { it.body.string() })
+            assertEquals(1, direct.requestCount)
             assertEquals(0, pinned.requestCount)
             assertEquals(0, proxy.requestCount)
         } finally {
